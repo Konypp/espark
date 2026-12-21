@@ -4,8 +4,8 @@ Webová aplikace pro ESP32 s kulatým displejem. Vyberete hotový program nebo s
 
 ## Spuštění
 
-1. Stáhněte soubor [`espark.html`](espark.html) (na jeho stránce tlačítko **Download raw file**).
-2. Otevřete ho v Chrome nebo Edge na počítači. Firefox a Safari se k desce přes USB připojit neumí.
+1. Otevřete **[konypp.github.io/espark](https://konypp.github.io/espark/)** v Chrome nebo Edge na počítači. Firefox a Safari se k desce přes USB připojit neumí.
+2. Bez internetu můžete použít stažený soubor [`espark.html`](espark.html) (na jeho stránce tlačítko **Download raw file**), který otevřete ve stejném prohlížeči.
 3. V **Nastavení desky** vyplňte WiFi a město, pokud chcete čas a teplotu.
 4. Připojte desku přes USB, vyberte program a klikněte na **Nahrát**.
 
