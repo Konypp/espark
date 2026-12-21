@@ -1,0 +1,197 @@
+/* ===================== Vykreslovani obrazovek (stejna logika jako firmware) ===================== */
+const DNY = ['Nedele','Pondeli','Utery','Streda','Ctvrtek','Patek','Sobota'];
+const MOODS = [['happy','veselá'],['sleepy','ospalá'],['angry','naštvaná'],['surprised','překvapená']];
+const FONT = ['', '18px Arial, Helvetica, sans-serif', 'bold 23px Arial, Helvetica, sans-serif', 'bold 46px Arial, Helvetica, sans-serif'];
+const VYSKA = [0, 22, 30, 52];
+const SEDA = '#404040';
+const bezDiakritiky = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '?');
+
+/* barva tak, jak ji ukaze displej (RGB565) */
+const q565 = {};
+function q(hex) {
+  if (q565[hex]) return q565[hex];
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#000000';
+  const v = parseInt(m[1], 16), r = (v >> 16) & 0xf8, g = (v >> 8) & 0xfc, b = v & 0xf8;
+  const e = (r | r >> 5) << 16 | (g | g >> 6) << 8 | (b | b >> 5);
+  return q565[hex] = '#' + e.toString(16).padStart(6, '0');
+}
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a));
+
+/* vychozi hodnoty kazdeho typu obrazovky (stejne jako ve firmware) */
+const DEF = {
+  eyes: { bg: '#000000', color: '#00ffff', angry: '#ffa500', pupilColor: '#000000', w: 62, h: 86, gap: 44, y: 115, round: 1, pupil: 'round', pupilR: 16, glint: true, look: true, blink: true, sleep: true, moodEvery: 8, moods: ['happy', 'sleepy', 'angry', 'surprised'] },
+  clock: { bg: '#000000', color: '#ffffff', accent: '#00ffff', accent2: '#ffff00', ring: true, date: true, day: true, alarm: true },
+  analog: { bg: '#000000', color: '#ffffff', accent: '#00ffff', accent2: '#ff3030', ring: true, date: true, day: true },
+  weather: { bg: '#000000', accent: '#00ffff', label: 'Venku' },
+  text: { bg: '#000000', blink: false, lines: [{ t: 'Ahoj!', s: 3, c: '#ffff00' }, { t: '{cas}', s: 2, c: '#ffffff' }] },
+  anim: { bg: '#000000', frames: [] },
+};
+const full = s => Object.assign({}, DEF[s.type] || {}, s);
+
+class Player {
+  constructor(cv, project, opts = {}) {
+    this.cv = cv; this.g = cv.getContext('2d'); this.p = project; this.o = opts;
+    this.idx = 0; this.nalada = 'normal'; this.px = 0; this.py = 0; this.cx = 0; this.cy = 0;
+    this.nextLook = 0; this.nextMood = 4000; this.nextBlink = 1500; this.blinkAt = 0;
+    this.frame = 0; this.nextFrame = 0; this.nextSwitch = 0; this.t0 = performance.now();
+  }
+  set(project) { this.p = project; if (this.idx >= this.screens().length) this.idx = 0; this.frame = 0; }
+  screens() { return this.p.screens || []; }
+  settings() { return this.o.settings ? this.o.settings() : {}; }
+  next() { const n = this.screens().length; if (n) { this.idx = (this.idx + 1) % n; this.frame = 0; this.nextFrame = 0; this.nextSwitch = 0 } }
+  draw(now) {
+    const t = now - this.t0, g = this.g, S = this.settings();
+    g.setTransform(this.cv.width / 240, 0, 0, this.cv.height / 240, 0, 0);
+    const list = this.screens();
+    if (this.o.cycle && list.length > 1) {
+      if (!this.nextSwitch) this.nextSwitch = t + this.o.cycle;
+      if (t > this.nextSwitch) { this.next(); this.nextSwitch = t + this.o.cycle }
+    }
+    const s = full(list[this.o.only ?? this.idx] || { type: 'text', lines: [{ t: 'zadna obrazovka', s: 1, c: '#888888' }] });
+    g.fillStyle = q(s.bg); g.fillRect(0, 0, 240, 240);
+    const f = { eyes: this.eyes, clock: this.clock, analog: this.analog, weather: this.weather, text: this.text, anim: this.anim }[s.type];
+    if (f) f.call(this, s, t, S);
+  }
+  /* --- primitiva jako Adafruit GFX --- */
+  circ(x, y, r, c) { const g = this.g; g.fillStyle = q(c); g.beginPath(); g.arc(x + .5, y + .5, r + .5, 0, 7); g.fill() }
+  rrect(x, y, w, h, r, c) { const g = this.g; g.fillStyle = q(c); g.beginPath(); g.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); g.fill() }
+  tri(a, b, c, d, e, f, col) { const g = this.g; g.fillStyle = q(col); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.lineTo(e, f); g.closePath(); g.fill() }
+  txt(text, y, vel, c, x = 120) {
+    const g = this.g; text = bezDiakritiky(text);
+    g.font = FONT[vel]; g.fillStyle = q(c); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const m = g.measureText(text), w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    g.fillText(text, x - w / 2 + m.actualBoundingBoxLeft, y - h / 2 + m.actualBoundingBoxAscent);
+    return w;
+  }
+  now() { return this.o.time ? this.o.time() : new Date() }
+  noc(S) {
+    if (!(S.night?.on ?? true)) return false;
+    const h = this.now().getHours(), a = S.night?.from ?? 22, b = S.night?.to ?? 6;
+    return a > b ? (h >= a || h < b) : (h >= a && h < b);
+  }
+  /* --- oci --- */
+  oko(b, x, y, ot, druh, leve, barva) {
+    const T = Math.trunc;
+    if (druh === 'happy') { const r = T(b.w * 34 / 62); this.circ(x, y + 10, r, barva); this.circ(x, y + 22, r, b.bg); return }
+    if (druh === 'sleep') { this.rrect(x - T(b.w / 2) + 1, y + 14, b.w - 2, 8, 4, barva); return }
+    let w = b.w, h = b.h;
+    if (druh === 'surprised') { w = T(w * 74 / 62); h = T(h * 98 / 86) }
+    h = Math.max(6, T(h * ot));
+    this.rrect(x - T(w / 2), y - T(h / 2), w, h, T((Math.min(w, h) / 2 - 1) * b.round), barva);
+    if (h > 40 && b.pupil !== 'none') {
+      const zx = T(x + this.px * .35), zy = T(y + this.py * .35); let zr = b.pupilR;
+      if (druh === 'surprised') zr = T(zr * 3 / 4);
+      if (b.pupil === 'round') this.circ(zx, zy, zr, b.pupilColor);
+      else { const v = Math.min(T(zr * 3 / 2), T(h / 2) - 8); this.rrect(zx - T(zr / 3), zy - v, T(zr * 2 / 3), 2 * v, T(zr / 3), b.pupilColor) }
+      if (b.glint) this.circ(zx + T(zr * 6 / 16), zy - T(zr * 6 / 16), Math.max(2, T(zr * 5 / 16)), '#ffffff');
+    }
+    if (druh === 'sleepy') this.g.fillStyle = q(b.bg), this.g.fillRect(x - T(w / 2) - 8, y - T(h / 2) - 9, w + 16, T(h / 2) + 3);
+    if (druh === 'angry') {
+      const t = y - T(h / 2) - 7, d = y - 4, a = x - T(w / 2) - 8, e = x + T(w / 2) + 8;
+      leve ? this.tri(a, t, e, t, e, d, b.bg) : this.tri(a, t, e, t, a, d, b.bg);
+    }
+  }
+  eyes(b, t, S) {
+    const lx = 120 - b.gap, rx = 120 + b.gap;
+    if ((b.sleep && this.noc(S) && !this.o.awake) || this.o.forceSleep) {
+      const d = Math.trunc(4 * Math.sin(t / 900));
+      this.oko(b, lx, b.y + d, 1, 'sleep', true, b.color); this.oko(b, rx, b.y + d, 1, 'sleep', false, b.color);
+      const k = Math.floor(t / 700) % 4, g = this.g; g.fillStyle = q(b.color); g.textBaseline = 'top';
+      for (let i = 0; i < k; i++) { g.font = `bold ${(i + 2) * 8}px monospace`; g.fillText('z', 140 + i * 18, 80 - i * 22) }
+      return;
+    }
+    if (b.look && t > this.nextLook) { this.cx = rnd(-22, 23); this.cy = rnd(-14, 15); this.nextLook = t + rnd(900, 3000) }
+    if (!b.look) this.cx = this.cy = 0;
+    this.px += (this.cx - this.px) * .25; this.py += (this.cy - this.py) * .25;
+    const moods = b.moods || [];
+    if (this.o.mood) this.nalada = this.o.mood();
+    else if (t > this.nextMood) {
+      if (this.nalada === 'normal' && moods.length) { this.nalada = moods[rnd(0, moods.length)]; this.nextMood = t + rnd(2000, 3500) }
+      else { this.nalada = 'normal'; this.nextMood = t + rnd(b.moodEvery * 600, b.moodEvery * 1250) }
+    }
+    if (!moods.length && !this.o.mood) this.nalada = 'normal';
+    let ot = 1;
+    if (b.blink) {
+      if (t > this.nextBlink) { this.blinkAt = t; this.nextBlink = t + rnd(2000, 5500) }
+      const m = t - this.blinkAt; if (this.blinkAt > 0 && m < 240) ot = Math.abs(m - 120) / 120;
+    }
+    const c = this.nalada === 'angry' ? b.angry : b.color;
+    this.oko(b, Math.trunc(lx + this.px), Math.trunc(b.y + this.py), ot, this.nalada, true, c);
+    this.oko(b, Math.trunc(rx + this.px), Math.trunc(b.y + this.py), ot, this.nalada, false, c);
+  }
+  /* --- hodiny --- */
+  clock(b, t, S) {
+    const d = this.now(), g = this.g;
+    if (b.ring) for (let i = 0; i < 60; i++) { const u = i * Math.PI / 30 - Math.PI / 2; this.circ(Math.trunc(120 + 111 * Math.cos(u)), Math.trunc(120 + 111 * Math.sin(u)), i % 5 ? 2 : 4, i <= d.getSeconds() ? b.accent : SEDA) }
+    this.txt(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 112, 3, b.color);
+    if (b.day) this.txt(DNY[d.getDay()], 62, 2, b.accent);
+    if (b.date) this.txt(`${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`, 157, 1, b.color);
+    if (b.alarm) { const a = S.alarm || {}; this.txt(a.on ? `budik ${a.h ?? 7}:${String(a.m ?? 0).padStart(2, '0')}` : 'budik vypnuty', 186, 1, a.on ? b.accent2 : SEDA) }
+  }
+  ruc(u, l, w, c) {
+    u -= Math.PI / 2; const cx = Math.cos(u), sy = Math.sin(u), x = 120 + l * cx, y = 120 + l * sy, ox = -sy * w / 2, oy = cx * w / 2;
+    this.tri(120 + ox, 120 + oy, 120 - ox, 120 - oy, x, y, c); this.circ(Math.trunc(x), Math.trunc(y), Math.max(1, w / 2 - 1), c);
+  }
+  analog(b) {
+    const d = this.now();
+    for (let i = 0; i < 60; i++) {
+      const u = i * Math.PI / 30 - Math.PI / 2, x = Math.trunc(120 + 106 * Math.cos(u)), y = Math.trunc(120 + 106 * Math.sin(u));
+      if (i % 5 === 0) this.circ(x, y, 4, b.color); else if (b.ring) this.circ(x, y, 1, SEDA);
+    }
+    if (b.day) this.txt(DNY[d.getDay()], 72, 1, b.accent);
+    if (b.date) this.txt(`${d.getDate()}. ${d.getMonth() + 1}.`, 172, 1, b.color);
+    const h = d.getHours(), m = d.getMinutes(), s = d.getSeconds();
+    this.ruc(((h % 12) + m / 60) * Math.PI / 6, 58, 10, b.color);
+    this.ruc((m + s / 60) * Math.PI / 30, 86, 6, b.color);
+    this.ruc(s * Math.PI / 30, 94, 2, b.accent2);
+    this.circ(120, 120, 6, b.accent2);
+  }
+  /* --- teplota (v nahledu ukazkova) --- */
+  weather(b) {
+    const tp = this.o.temp ?? 12, c = tp < 5 ? '#5bb4ff' : tp < 18 ? '#00ffff' : tp < 27 ? '#ffff00' : '#ff0000';
+    this.txt(b.label, 58, 2, b.accent);
+    const txt = `${Math.round(tp)} C`, w = this.txt(txt, 118, 3, c), k = 120 + Math.trunc(w / 2), g = this.g;
+    g.strokeStyle = q(c); g.lineWidth = 2; g.beginPath(); g.arc(k - 40 + .5, 105 + .5, 4.5, 0, 7); g.stroke();
+    g.lineWidth = 1; g.strokeStyle = q(SEDA); g.beginPath(); g.roundRect(50.5, 160.5, 139, 15, 8); g.stroke();
+    this.rrect(54, 164, Math.max(8, Math.min(132, Math.trunc((tp + 15) / 55 * 132))), 8, 4, c);
+  }
+  /* --- text --- */
+  dosad(s) {
+    const d = this.now();
+    return String(s).replace(/\{cas\}/g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`)
+      .replace(/\{datum\}/g, `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`)
+      .replace(/\{den\}/g, DNY[d.getDay()]).replace(/\{teplota\}/g, `${Math.round(this.o.temp ?? 12)} C`);
+  }
+  text(b, t) {
+    if (b.blink && Math.floor(t / 600) % 2) return;
+    const L = (b.lines || []).slice(0, 4);
+    let y = 120 - Math.trunc(L.reduce((a, r, i) => a + VYSKA[r.s || 2] + (i ? 10 : 0), 0) / 2);
+    L.forEach((r, i) => { if (i) y += 10; const v = r.s || 2; this.txt(this.dosad(r.t), y + VYSKA[v] / 2, v, r.c); y += VYSKA[v] });
+  }
+  /* --- animace --- */
+  anim(b, t) {
+    const F = b.frames || [];
+    if (!F.length) { this.txt('prazdna animace', 120, 1, SEDA); return }
+    if (this.o.frame != null) { const im = frameImg(F[this.o.frame()] || F[0]); if (im) this.g.drawImage(im, 0, 0, 240, 240); return }
+    if (this.frame >= F.length) this.frame = 0;
+    const im = frameImg(F[this.frame]); if (im) this.g.drawImage(im, 0, 0, 240, 240);
+    if (t >= this.nextFrame) { this.nextFrame = t + (F[this.frame].ms || 100); this.frame = (this.frame + 1) % F.length }
+  }
+}
+/* snimky animace drzime jako dataURL (PNG); obrazky si pamatujeme */
+const imgCache = new Map();
+function frameImg(f) {
+  if (!f) return null;
+  if (f.canvas) return f.canvas;
+  let im = imgCache.get(f.src);
+  if (!im) { im = new Image(); im.src = f.src; imgCache.set(f.src, im) }
+  return im.complete ? im : null;
+}
+
+/* smycka vsech nahledu */
+const players = new Set();
+(function loop(now) {
+  for (const p of players) if (p.cv.isConnected && p.cv.offsetParent !== null) { try { p.draw(now) } catch (e) { console.error(e) } }
+  requestAnimationFrame(loop);
+})(performance.now());

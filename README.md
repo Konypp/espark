@@ -1,0 +1,53 @@
+# ESPark
+
+Webová aplikace pro ESP32 s kulatým displejem. Vyberete hotový program nebo si obrazovky složíte sami a přes USB je nahrajete do desky. Nic se neinstaluje ani nepřekládá.
+
+## Spuštění
+
+1. Stáhněte soubor [`espark.html`](espark.html) (na jeho stránce tlačítko **Download raw file**).
+2. Otevřete ho v Chrome nebo Edge na počítači. Firefox a Safari se k desce přes USB připojit neumí.
+3. V **Nastavení desky** vyplňte WiFi a město, pokud chcete čas a teplotu.
+4. Připojte desku přes USB, vyberte program a klikněte na **Nahrát**.
+
+Název a heslo WiFi se ukládají jen ve vašem prohlížeči a do desky. V tomto repozitáři nejsou.
+
+## Co umí
+
+- **Knihovna:** 11 hotových programů s živým náhledem (oči, hodiny, teploměr, vzkaz, animace).
+- **Editor bez kódu:** skládání obrazovek a kreslení animací, i z obrázku nebo GIFu.
+- **Ruční nahrání:** vlastní soubory `.bin` a `.hex` na zvolené adresy.
+- **Sériový monitor:** čtení výstupu desky a odesílání textu.
+
+## Podporovaný hardware
+
+Knihovna a editor fungují pro ESP32-C3 (Super Mini) s displejem GC9A01A 240×240. Výchozí zapojení, které jde v aplikaci změnit:
+
+| Displej / součástka | Pin |
+| --- | --- |
+| SCL | 6 |
+| SDA | 7 |
+| DC | 5 |
+| CS | 10 |
+| RST | 4 |
+| Bzučák | 3 |
+| Tlačítko (BOOT) | 9 |
+
+> Aplikace zatím nebyla vyzkoušená na skutečné desce.
+
+## Zdrojové soubory
+
+- `zdroj/app/`: webová aplikace, v `fw/` je přeložený firmware
+- `zdroj/firmware/OkaFirmware/`: firmware pro Arduino
+- `zdroj/build/`: skript, který vše složí do `espark.html`
+
+Sestavení (potřebuje Node.js):
+
+```sh
+npm pack esptool-js@0.7.1
+tar xzf esptool-js-0.7.1.tgz
+node zdroj/build/build2.mjs package/bundle.js zdroj/app espark.html
+```
+
+Firmware se překládá s jádrem ESP32 3.3.13 a knihovnami Adafruit GFX, Adafruit GC9A01A a ArduinoJson 7, deska `esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=default`.
+
+Aplikace obsahuje [esptool-js](https://github.com/espressif/esptool-js) od Espressif Systems (licence Apache 2.0).

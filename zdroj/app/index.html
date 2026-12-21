@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESPark</title>
+<meta name="claude:search" content="ESPark je webová aplikace pro ESP32 s kulatým displejem: knihovna hotových programů s živým náhledem, editor obrazovek a animací bez psaní kódu a nahrávání přes USB z prohlížeče (Web Serial). Obsahuje oči s náladami, hodiny, teploměr, text a kreslené animace, sériový monitor a ruční nahrání .bin souborů.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--mute:light-dark(#5a6070,#98a0b8);--zone:light-dark(#eef2ff,#131a33);--line:light-dark(#d5dcf2,#26304f);--blue:#1240e0;--blue2:light-dark(#1240e0,#5b7cff);--ok:light-dark(#0b7a3b,#4fd18a);--err:light-dark(#c0182b,#ff6b7a);--term:#070a14;--termink:#cfd8ff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h2{font-size:22px;margin-bottom:6px}h3{font-size:17px}
+header{background:var(--blue);color:#fff}
+.wrap{max-width:1300px;margin:0 auto;padding:0 20px}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:16px}
+h1{font-size:clamp(26px,3.6vw,38px)}
+header p{margin:4px 0 0;opacity:.85;font-size:15px}
+.chip{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:6px 6px 6px 14px;font-size:14px}
+.chip button{min-height:36px;background:#fff;color:var(--blue);border:0}
+.dot{width:10px;height:10px;border-radius:50%;background:#9aa6c9;flex:none}
+.dot.on{background:#46e08c;box-shadow:0 0 0 3px rgba(70,224,140,.25)}
+nav{background:var(--zone);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav .wrap{display:flex;gap:2px;overflow-x:auto}
+nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--mute);padding:12px 14px;font-weight:600;white-space:nowrap;flex:none}
+nav button[aria-selected=true]{color:var(--blue2);border-color:var(--blue2)}
+main{padding:24px 0 48px}
+.lead{color:var(--mute);margin:0 0 18px;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--bg)}
+.panel.z{background:var(--zone)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,select,input,textarea{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
+button.p{background:var(--blue);border-color:var(--blue);color:#fff}
+button.d{color:var(--err)}
+button.s{min-height:36px;padding:0 10px;font-size:14px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
+select,input[type=text],input[type=password],input[type=number],textarea{min-height:44px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
+textarea{padding:8px 10px;min-height:80px}
+input[type=color]{width:52px;height:40px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--bg)}
+input[type=range]{width:100%;accent-color:var(--blue2)}
+label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}
+.chk input{width:20px;height:20px;flex:none}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.warn{background:light-dark(#fff3d6,#3a2c08);border:1px solid light-dark(#f0c75e,#7a5d12);border-radius:10px;padding:14px 16px;margin-bottom:20px}
+[hidden]{display:none!important}
+.round{border-radius:50%;background:#000;display:block;box-shadow:0 0 0 6px light-dark(#1b1f2a,#2a3150),0 10px 30px rgba(10,20,60,.25)}
+
+/* knihovna */
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px;margin:14px 0 30px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px;align-content:start;background:var(--bg)}
+.card.sel{outline:3px solid var(--blue2)}
+.card .pv{display:grid;place-items:center;background:var(--zone);border-radius:10px;padding:16px}
+.card canvas{width:170px;height:170px}
+.card img.pv2{width:170px;height:170px;object-fit:cover;border-radius:50%}
+.card p{margin:0;font-size:14px;color:var(--mute)}
+.card .tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:12px;background:var(--zone);border:1px solid var(--line);border-radius:20px;padding:1px 9px;color:var(--mute)}
+.card .row button{flex:1}
+.sec{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px}
+
+/* editor */
+.ed{display:grid;grid-template-columns:260px minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:1150px){.ed{grid-template-columns:240px minmax(0,1fr)}.ed .props{grid-column:1/-1}}
+@media(max-width:760px){.ed{grid-template-columns:minmax(0,1fr)}}
+.slist{display:grid;gap:8px}
+.sitem{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px;cursor:pointer;background:var(--bg)}
+.sitem.on{border-color:var(--blue2);box-shadow:0 0 0 2px var(--blue2) inset}
+.sitem canvas{width:44px;height:44px;border-radius:50%}
+.sitem b{font-weight:600;font-size:15px;display:block}
+.sitem small{color:var(--mute);font-size:12px}
+.sitem .mv{display:flex;flex-direction:column}
+.sitem .mv button{min-height:22px;padding:0 6px;font-size:11px;border:0;background:none;color:var(--mute)}
+.stage{display:grid;justify-items:center;gap:14px}
+.stage canvas.big{width:min(100%,400px);height:auto;aspect-ratio:1}
+.props{display:grid;gap:12px}
+.field{display:grid;gap:4px}
+.field .row{flex-wrap:nowrap}
+.field output{font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--ink);min-width:3ch;text-align:end}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.colors{display:flex;flex-wrap:wrap;gap:12px}
+.colors label{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px}
+.moodbar{display:flex;flex-wrap:wrap;gap:6px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 70px 52px 36px;gap:6px;align-items:center}
+
+/* kresleni */
+.paint{display:grid;gap:12px;justify-items:center;width:100%}
+.pwrap{position:relative;width:min(100%,480px);aspect-ratio:1;touch-action:none}
+.pwrap canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.pwrap .mask{position:absolute;inset:0;pointer-events:none;border-radius:0;background:radial-gradient(circle at center,transparent 69.6%,rgba(20,24,40,.72) 70%)}
+#pc{background:#000;cursor:crosshair}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.tools button{min-width:44px;padding:0 10px}
+.tools button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;width:100%}
+.strip .fr{flex:none;display:grid;gap:2px;justify-items:center;cursor:pointer;font-size:12px;color:var(--mute)}
+.strip canvas{width:64px;height:64px;border-radius:50%;border:2px solid var(--line)}
+.strip .fr.on canvas{border-color:var(--blue2);box-shadow:0 0 0 2px var(--blue2)}
+.size{font-family:"JetBrains Mono",monospace;font-size:13px}
+
+/* nahravani */
+.files{display:grid;gap:10px;margin:12px 0}
+.file{display:grid;grid-template-columns:auto minmax(0,1fr) 120px 44px;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.file input[type=checkbox]{width:20px;height:20px}
+.file .nm{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .nm small{display:block;color:var(--mute)}
+.file input[type=text]{font-family:"JetBrains Mono",monospace}
+.file button{padding:0}
+.pick{position:relative;overflow:hidden;display:inline-block}
+.pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin:14px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--blue2);transition:width .2s}
+.pct{font-size:14px;color:var(--mute)}
+.info{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:15px;margin:0}
+.info dt{color:var(--mute)}.info dd{margin:0;font-family:"JetBrains Mono",monospace;font-size:14px;overflow-wrap:anywhere}
+.term{background:var(--term);color:var(--termink);font:13px/1.5 "JetBrains Mono",ui-monospace,monospace;border-radius:10px;padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+#log{height:300px}#mon{height:min(58vh,560px)}
+.term .e{color:#ff8a96}.term .o{color:#6ef0a4}.term .s{color:#8fa6ff}
+.send{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;margin-top:10px}
+.send input{font-family:"JetBrains Mono",monospace}
+.setg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.setg .panel{display:grid;gap:12px;align-content:start}
+.pins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+
+/* dialog */
+.modal{position:fixed;inset:0;background:rgba(5,8,20,.6);display:grid;place-items:center;z-index:20;padding:16px}
+.modal .box{background:var(--bg);border-radius:14px;padding:22px;width:min(520px,100%);display:grid;gap:12px;max-height:90vh;overflow:auto}
+.modal .term{height:160px}
+@media(max-width:600px){.file{grid-template-columns:auto minmax(0,1fr) 44px}.file input[type=text]{grid-column:2/3}.send{grid-template-columns:minmax(0,1fr) auto}.send select{grid-column:1/-1}.pins{grid-template-columns:repeat(2,minmax(0,1fr))}.line{grid-template-columns:minmax(0,1fr) 64px 48px 36px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div><h1>ESPark</h1><p>Knihovna programů, editor obrazovek a nahrávání přes USB, přímo v prohlížeči</p></div>
+  <div class="chip"><span class="dot" id="dot"></span><span id="state">Nepřipojeno</span><button id="hconn">Připojit</button></div>
+</div></header>
+<nav><div class="wrap" role="tablist">
+  <button role="tab" data-v="lib" aria-selected="true">Knihovna</button>
+  <button role="tab" data-v="ed" aria-selected="false">Editor</button>
+  <button role="tab" data-v="set" aria-selected="false">Nastavení desky</button>
+  <button role="tab" data-v="flash" aria-selected="false">Nahrát .bin ručně</button>
+  <button role="tab" data-v="mon" aria-selected="false">Sériový monitor</button>
+</div></nav>
+<main><div class="wrap">
+<div class="warn" id="nows" hidden><strong>Tento prohlížeč nepodporuje Web Serial.</strong> Otevřete soubor v Google Chrome, Microsoft Edge nebo Opeře na počítači. Knihovnu i editor si můžete prohlížet, nahrávat ale nepůjde.</div>
+
+<!-- ================= KNIHOVNA ================= -->
+<section id="v-lib">
+  <div class="sec"><div><h2>Knihovna programů</h2><p class="lead">Vyberte program a klikněte na Nahrát. Hotové programy jsou pro ESP32-C3 s kulatým displejem GC9A01A 240×240. Každý jde otevřít v editoru a upravit.</p></div></div>
+  <div class="lib" id="lib-pre"></div>
+  <div class="sec"><div><h2>Moje výtvory</h2><p class="lead">Co si uložíte v editoru. Uloženo jen v tomto prohlížeči.</p></div><button id="lib-new">Nový prázdný</button></div>
+  <div class="lib" id="lib-my"></div>
+  <div class="sec"><div><h2>Vlastní programy (.bin)</h2><p class="lead">Sem si uložte jakýkoli přeložený program z Arduino IDE (Sketch → Export Compiled Binary), i pro jiné desky. Pak ho nahrajete jedním klikem.</p></div><button id="lib-addbin">Přidat program…</button></div>
+  <div class="lib" id="lib-bin"></div>
+</section>
+
+<!-- ================= EDITOR ================= -->
+<section id="v-ed" hidden>
+  <div class="sec" style="margin-bottom:16px">
+    <div style="flex:1;min-width:220px"><label>Název výtvoru<input type="text" id="ed-name" maxlength="40"></label></div>
+    <div class="row">
+      <button id="ed-save">Uložit do knihovny</button>
+      <button id="ed-export">Kopírovat jako text</button>
+      <span class="pick"><button tabindex="-1">Načíst ze souboru…</button><input type="file" id="ed-import" accept=".json,.txt" aria-label="Načíst ze souboru"></span>
+      <button class="p" id="ed-flash">Nahrát do ESP</button>
+    </div>
+  </div>
+  <div class="ed">
+    <div>
+      <h3 style="margin-bottom:8px">Obrazovky</h3>
+      <div class="slist" id="ed-list"></div>
+      <div class="row" style="margin-top:10px">
+        <select id="ed-addtype" aria-label="Typ nové obrazovky">
+          <option value="eyes">Oči</option><option value="clock">Digitální hodiny</option><option value="analog">Ručičkové hodiny</option>
+          <option value="weather">Teplota venku</option><option value="text">Text</option><option value="anim">Kreslená animace</option>
+        </select>
+        <button id="ed-add" style="width:100%">Přidat obrazovku</button>
+      </div>
+      <p class="hint">Na desce se obrazovky přepínají tlačítkem BOOT, nebo samy podle Nastavení desky.</p>
+    </div>
+    <div class="stage" id="ed-stage">
+      <canvas class="round big" id="ed-pv" width="480" height="480" aria-label="Náhled displeje"></canvas>
+      <div class="row" id="ed-pvctl"></div>
+      <p class="hint" id="ed-pvnote">Náhled. Teplota v náhledu je ukázková, deska ji stáhne z internetu.</p>
+    </div>
+    <div class="props panel z" id="ed-props"></div>
+  </div>
+</section>
+
+<!-- ================= NASTAVENI ================= -->
+<section id="v-set" hidden>
+  <h2>Nastavení desky</h2>
+  <p class="lead">Platí pro všechny programy z knihovny a editoru a nahraje se spolu s nimi. Zůstává uložené v tomto prohlížeči.</p>
+  <div class="setg">
+    <div class="panel">
+      <h3>WiFi (pro čas a teplotu)</h3>
+      <label>Název sítě (jen 2,4 GHz)<input type="text" id="s-ssid" autocomplete="off"></label>
+      <label>Heslo<input type="password" id="s-pass" autocomplete="off"></label>
+      <label>Místo pro teplotu<select id="s-city"></select></label>
+      <div class="two"><label>Zeměpisná šířka<input type="number" step="0.01" id="s-lat"></label><label>Délka<input type="number" step="0.01" id="s-lon"></label></div>
+    </div>
+    <div class="panel">
+      <h3>Chování</h3>
+      <label>Přepínat obrazovky samo<select id="s-auto"><option value="0">ne, jen tlačítkem</option><option value="5">každých 5 s</option><option value="10">každých 10 s</option><option value="15">každých 15 s</option><option value="30">každých 30 s</option><option value="60">každou minutu</option></select></label>
+      <label class="chk"><input type="checkbox" id="s-alarm"> Budík</label>
+      <div class="two"><label>Hodina<input type="number" min="0" max="23" id="s-ah"></label><label>Minuta<input type="number" min="0" max="59" id="s-am"></label></div>
+      <label class="chk"><input type="checkbox" id="s-night"> Oči v noci spí</label>
+      <div class="two"><label>Spí od (h)<input type="number" min="0" max="23" id="s-nf"></label><label>do (h)<input type="number" min="0" max="23" id="s-nt"></label></div>
+    </div>
+    <div class="panel">
+      <h3>Zapojení (pokročilé)</h3>
+      <p class="hint" style="margin:0">Výchozí hodnoty sedí na ESP32-C3 Super Mini podle vašeho programu. −1 = nepoužito.</p>
+      <div class="pins" id="s-pins"></div>
+      <div class="two">
+        <label>Otočení displeje<select id="s-rot"><option value="0">0°</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select></label>
+        <label>Rychlost SPI<select id="s-spi"><option value="40000000">40 MHz</option><option value="20000000">20 MHz</option><option value="10000000">10 MHz (když obraz zrní)</option></select></label>
+      </div>
+      <button id="s-reset">Vrátit výchozí zapojení</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RUCNI NAHRANI ================= -->
+<section id="v-flash" class="grid" hidden>
+  <div class="panel">
+    <h2>Soubory a adresy</h2>
+    <div class="row">
+      <label>Rychlost nahrávání<select id="fbaud"><option>115200</option><option>230400</option><option selected>460800</option><option>921600</option></select></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <span class="pick"><button tabindex="-1">Přidat soubory…</button><input type="file" id="pick" multiple accept=".bin,.hex,.ihex" aria-label="Přidat soubory"></span>
+      <button id="pre1">Jeden sloučený soubor</button>
+      <button id="pre4">Arduino / ESP-IDF sada</button>
+    </div>
+    <div class="files" id="files"></div>
+    <p class="hint" id="nofiles">Zatím žádné soubory. Přetáhněte sem .bin nebo .hex, nebo použijte tlačítko. Adresu lze psát hexadecimálně (0x10000).</p>
+    <div class="opts">
+      <label>Režim flash<select id="fmode"><option value="keep">ponechat</option><option>qio</option><option>qout</option><option>dio</option><option>dout</option></select></label>
+      <label>Frekvence<select id="ffreq"><option value="keep">ponechat</option><option>80m</option><option>40m</option><option>26m</option><option>20m</option></select></label>
+      <label>Velikost<select id="fsize"><option value="keep">ponechat</option><option value="detect">zjistit</option><option>1MB</option><option>2MB</option><option>4MB</option><option>8MB</option><option>16MB</option></select></label>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <label class="chk"><input type="checkbox" id="erall"> Před nahráním smazat celou flash</label>
+      <label class="chk"><input type="checkbox" id="resetaf" checked> Po nahrání restartovat</label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="p" id="go">Nahrát do ESP</button>
+      <button class="d" id="erase">Smazat flash</button>
+      <button id="rst">Restartovat</button>
+      <button id="tolib">Uložit do knihovny</button>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="pct" id="pct">Připraveno</div>
+  </div>
+  <div style="display:grid;gap:20px;align-content:start">
+    <div class="panel z">
+      <h3 style="margin-bottom:10px">Deska</h3>
+      <dl class="info">
+        <dt>Čip</dt><dd id="i-chip">–</dd><dt>Vlastnosti</dt><dd id="i-feat">–</dd><dt>Krystal</dt><dd id="i-xtal">–</dd>
+        <dt>MAC</dt><dd id="i-mac">–</dd><dt>Flash</dt><dd id="i-flash">–</dd><dt>Bootloader</dt><dd id="i-boot">–</dd>
+      </dl>
+    </div>
+    <div>
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Protokol</h3><button class="s" id="logclr">Vyčistit</button></div>
+      <pre class="term" id="log"></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ================= MONITOR ================= -->
+<section id="v-mon" hidden>
+  <div class="row" style="margin-bottom:12px">
+    <label>Rychlost<select id="mbaud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option></select></label>
+    <button class="p" id="mconn" style="align-self:end">Otevřít port</button>
+    <button id="mclose" style="align-self:end" disabled>Zavřít</button>
+    <button id="mrst" style="align-self:end" disabled>Restartovat ESP</button>
+    <button id="mclr" style="align-self:end">Vyčistit</button>
+    <label class="chk" style="align-self:end;min-height:44px"><input type="checkbox" id="mauto" checked> Automaticky rolovat</label>
+    <label class="chk" style="align-self:end;min-height:44px"><input type="checkbox" id="mts"> Časové značky</label>
+  </div>
+  <pre class="term" id="mon"></pre>
+  <form class="send" id="sendf">
+    <input type="text" id="msg" placeholder="Text k odeslání do ESP" autocomplete="off" aria-label="Text k odeslání">
+    <select id="eol" aria-label="Konec řádku"><option value="\n">LF (\n)</option><option value="\r\n">CR+LF</option><option value="\r">CR</option><option value="">bez konce</option></select>
+    <button class="p" id="sendb" disabled>Odeslat</button>
+  </form>
+</section>
+</div></main>
+
+<!-- dialog nahravani -->
+<div class="modal" id="fm" hidden><div class="box" role="dialog" aria-labelledby="fm-t">
+  <h2 id="fm-t">Nahrávám</h2>
+  <p id="fm-what" style="margin:0"></p>
+  <label class="chk" id="fm-onlyl"><input type="checkbox" id="fm-only"> Firmware už v desce je, nahrát jen obsah (rychlejší)</label>
+  <div class="bar"><i id="fm-bar"></i></div>
+  <div class="pct" id="fm-pct">Připraveno</div>
+  <pre class="term" id="fm-log"></pre>
+  <div class="row"><button class="p" id="fm-go">Nahrát</button><button id="fm-close">Zavřít</button></div>
+</div></div>
+
+<!-- dialog obecny -->
+<div class="modal" id="dlg" hidden><div class="box" role="dialog" aria-labelledby="dlg-t">
+  <h2 id="dlg-t"></h2><div id="dlg-body"></div>
+  <div class="row"><button class="p" id="dlg-ok">OK</button><button id="dlg-no">Zrušit</button></div>
+</div></div>
+
+<script>/*ESPTOOL*/</script>
+<script>/*FIRMWARE*/</script>
+<script>
+{
+/*APP*/
+}
+</script>
+</body>
+</html>
