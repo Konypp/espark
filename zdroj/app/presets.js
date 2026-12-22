@@ -8,6 +8,8 @@ function makeFrames(n, ms, draw) {
   }
   return out;
 }
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+function star(g, x, y, r, n) { g.beginPath(); for (let k = 0; k < n * 2; k++) { const u = k / n * Math.PI - Math.PI / 2, q = k % 2 ? r * .45 : r; g.lineTo(x + Math.cos(u) * q, y + Math.sin(u) * q) } g.fill() }
 function heartPath(g, cx, cy, s) {
   g.beginPath(); g.moveTo(cx, cy + 0.9 * s);
   g.bezierCurveTo(cx - 1.6 * s, cy - 0.1 * s, cx - 0.95 * s, cy - 1.25 * s, cx, cy - 0.45 * s);
@@ -41,6 +43,59 @@ const ANIMS = {
     for (const [bx, by] of [[160, 80], [80, 160], [150, 165]]) { const ba = Math.atan2(by - 120, bx - 120), d = ((a - ba) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); if (d < 1.6) { g.fillStyle = `rgba(160,255,190,${1 - d / 1.6})`; g.beginPath(); g.arc(bx, by, 5, 0, 7); g.fill() } }
     g.strokeStyle = '#6dffa6'; g.lineWidth = 3; g.beginPath(); g.moveTo(120, 120); g.lineTo(120 + Math.cos(a) * 108, 120 + Math.sin(a) * 108); g.stroke();
   }),
+  snow: () => makeFrames(24, 90, (g, i, n) => {
+    const R = mulberry(7);
+    g.fillStyle = '#0b1638'; g.fillRect(0, 0, 240, 240);
+    g.fillStyle = '#e8f0ff'; g.beginPath(); g.ellipse(120, 236, 150, 52, 0, 0, 7); g.fill();
+    g.fillStyle = '#5a3a1e'; g.fillRect(112, 166, 16, 22);
+    for (const [y, w] of [[60, 36], [96, 52], [132, 68]]) { g.fillStyle = '#1f9d4c'; g.beginPath(); g.moveTo(120, y - 22); g.lineTo(120 - w, y + 34); g.lineTo(120 + w, y + 34); g.fill() }
+    g.fillStyle = '#ffd34d'; star(g, 120, 36, 11, 5);
+    const sv = ['#ff4d4d', '#ffd34d', '#4dc3ff', '#ff8af0'];
+    [[104, 92], [138, 112], [96, 140], [146, 150], [122, 128], [110, 162]].forEach(([x, y], k) => { g.fillStyle = sv[(k + i) % 4]; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill() });
+    g.fillStyle = '#ffffff';
+    for (let k = 0; k < 40; k++) { const x = R() * 240, sp = 0.6 + R() * 1.2, y = (R() * 240 + i / n * 240 * sp) % 240, r = 1 + R() * 2.2; g.beginPath(); g.arc((x + Math.sin(i / 4 + k) * 4 + 240) % 240, y, r, 0, 7); g.fill() }
+  }),
+  fireworks: () => makeFrames(28, 70, (g, i, n) => {
+    const bursts = [[80, 80, 0, '#ff5a5a'], [165, 95, 9, '#ffd34d'], [118, 150, 18, '#5ad1ff']];
+    for (const [x, y, t0, c] of bursts) {
+      const t = (i - t0 + n) % n;
+      if (t < 6) { g.fillStyle = '#ffe9b0'; g.beginPath(); g.arc(x, 240 - (240 - y) * t / 6, 4, 0, 7); g.fill(); continue }
+      const k = (t - 6) / (n - 6), r = 10 + k * 70, a = Math.max(0, 1 - k * 1.15);
+      if (a <= 0) continue;
+      g.fillStyle = c; g.globalAlpha = a;
+      for (let j = 0; j < 20; j++) { const u = j / 20 * Math.PI * 2; for (const z of [1, .6]) { g.beginPath(); g.arc(x + Math.cos(u) * r * z, y + Math.sin(u) * r * z + k * k * 20, Math.max(1.5, 5 - k * 3) * z, 0, 7); g.fill() } }
+      g.globalAlpha = 1;
+    }
+  }),
+  fire: () => makeFrames(12, 80, (g, i) => {
+    const R = mulberry(3 + i);
+    g.fillStyle = '#6b3b1f'; g.save(); g.translate(120, 190); for (const a of [-0.35, 0.35]) { g.save(); g.rotate(a); g.fillRect(-60, -9, 120, 18); g.restore() } g.restore();
+    const flame = (s, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(120 - 50 * s, 182); for (let x = -50; x <= 50; x += 10) { const h = (110 - Math.abs(x) * 1.6) * s * (0.8 + R() * 0.35); g.quadraticCurveTo(120 + x * s - 5, 182 - h * 0.6, 120 + x * s, 182 - h) } g.lineTo(120 + 50 * s, 182); g.fill() };
+    flame(1, '#e8451c'); flame(0.72, '#ff9b21'); flame(0.42, '#ffe15c');
+    g.fillStyle = '#ffb347'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(80 + R() * 80, 60 + R() * 50 - i * 3, 2, 0, 7); g.fill() }
+  }),
+  aquarium: () => makeFrames(30, 70, (g, i, n) => {
+    g.fillStyle = '#0a4a7a'; g.fillRect(0, 0, 240, 240);
+    g.fillStyle = '#d9b26f'; g.beginPath(); g.ellipse(120, 240, 150, 40, 0, 0, 7); g.fill();
+    g.strokeStyle = '#2fbf62'; g.lineWidth = 5; g.lineCap = 'round';
+    for (const x of [60, 75, 170, 182]) { g.beginPath(); g.moveTo(x, 220); for (let y = 220; y > 140; y -= 10) g.lineTo(x + Math.sin(y / 14 + i / n * Math.PI * 2) * 6, y); g.stroke() }
+    const fish = (x, y, s, c, dir) => { g.save(); g.translate(x, y); g.scale(dir * s, s); g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 22, 13, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(-18, 0); g.lineTo(-34, -12); g.lineTo(-34, 12); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(10, -3, 4, 0, 7); g.fill(); g.fillStyle = '#000'; g.beginPath(); g.arc(11, -3, 2, 0, 7); g.fill(); g.restore() };
+    const t = i / n;
+    fish(-40 + t * 320, 90 + Math.sin(t * 12) * 6, 1, '#ff8a1e', 1);
+    fish(280 - t * 320, 140 + Math.sin(t * 9) * 5, 0.75, '#ffd34d', -1);
+    g.strokeStyle = '#bfe6ff'; g.lineWidth = 1.5;
+    for (let k = 0; k < 6; k++) { const y = (220 - ((t * 240 + k * 40) % 220)); g.beginPath(); g.arc(150 + Math.sin(y / 15 + k) * 5, y, 2 + k % 3, 0, 7); g.stroke() }
+  }),
+  spiral: () => makeFrames(16, 60, (g, i, n) => {
+    g.save(); g.translate(120, 120); g.rotate(i / n * Math.PI * 2 / 6);
+    const cols = ['#ff4d6d', '#ffb703', '#3be36a', '#2fb4ff', '#b04dff', '#ff7ad9'];
+    for (let k = 0; k < 6; k++) { g.fillStyle = cols[k]; g.beginPath(); g.moveTo(0, 0); for (let r = 0; r <= 130; r += 4) { const u = k / 6 * Math.PI * 2 + r / 38; g.lineTo(Math.cos(u) * r, Math.sin(u) * r) } for (let r = 130; r >= 0; r -= 4) { const u = (k + 0.5) / 6 * Math.PI * 2 + r / 38; g.lineTo(Math.cos(u) * r, Math.sin(u) * r) } g.fill() }
+    g.restore(); g.fillStyle = '#fff'; g.beginPath(); g.arc(120, 120, 10, 0, 7); g.fill();
+  }),
+  loading: () => makeFrames(12, 70, (g, i, n) => {
+    for (let k = 0; k < 12; k++) { const u = k / 12 * Math.PI * 2 - Math.PI / 2, a = ((k - i + n) % n) / n; g.fillStyle = `rgba(0,229,255,${0.15 + 0.85 * (1 - a)})`; g.beginPath(); g.arc(120 + Math.cos(u) * 70, 120 + Math.sin(u) * 70, 11, 0, 7); g.fill() }
+    g.fillStyle = '#e8f7ff'; g.font = 'bold 22px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Moment...', 120, 120);
+  }),
 };
 const PRESETS = [
   { id: 'p-oci', name: 'Kulaté oči', desc: 'Váš program: oči s náladami, hodiny, teplota venku a budík. Tlačítkem přepínáte.', tags: ['oči', 'hodiny', 'teplota', 'budík'], screens: () => [{ type: 'eyes' }, { type: 'clock' }, { type: 'weather' }] },
@@ -55,6 +110,12 @@ const PRESETS = [
   { id: 'p-srdce', name: 'Tlukoucí srdce', desc: 'Kreslená animace srdce, které tluče. Dá se otevřít v editoru a překreslit.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.heart() }] },
   { id: 'p-planeta', name: 'Planeta s měsícem', desc: 'Zeměkoule a měsíc, který kolem ní obíhá mezi hvězdami.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.orbit() }] },
   { id: 'p-radar', name: 'Radar', desc: 'Zelený radar, který otáčí paprskem a ukazuje body.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.radar() }] },
+  { id: 'p-snih', name: 'Sněžení', desc: 'Vánoční stromeček s blikajícími světýlky a padajícím sněhem.', tags: ['animace', 'Vánoce'], screens: () => [{ type: 'anim', bg: '#0b1638', frames: ANIMS.snow() }] },
+  { id: 'p-ohnostroj', name: 'Ohňostroj', desc: 'Tři rakety vyletí a rozprsknou se do barevných jisker.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.fireworks() }] },
+  { id: 'p-tabak', name: 'Táborák', desc: 'Plápolající oheň s poletujícími jiskrami.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.fire() }] },
+  { id: 'p-akvarium', name: 'Akvárium', desc: 'Dvě rybky plavou mezi vlnícími se řasami a stoupají bublinky.', tags: ['animace'], screens: () => [{ type: 'anim', bg: '#0a4a7a', frames: ANIMS.aquarium() }] },
+  { id: 'p-spirala', name: 'Duhová spirála', desc: 'Otáčející se barevná spirála, trochu hypnotická.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.spiral() }] },
+  { id: 'p-nacitani', name: 'Načítání', desc: 'Kroužek teček, který se točí kolem nápisu. Hodí se třeba při startu.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.loading() }] },
   { id: 'p-vse', name: 'Všechno dohromady', auto: 15, desc: 'Oči, oboje hodiny, teplota a vzkaz. Střídají se samy každých 15 s.', tags: ['oči', 'hodiny', 'teplota', 'text'], screens: () => [{ type: 'eyes' }, { type: 'clock' }, { type: 'analog' }, { type: 'weather' }, { type: 'text', lines: [{ t: 'Hezky den!', s: 2, c: '#ff8ad8' }] }] },
 ];
 const presetCache = {};

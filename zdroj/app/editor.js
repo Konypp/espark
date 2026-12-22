@@ -88,7 +88,9 @@ function edRenderStage() {
   props.append(head);
   if (s.type === 'anim') {
     paintMount(s, stage, props, edChanged);
-    props.append(el('div', { class: 'two' }, field(s, F.color('bg', 'Pozadí'), () => edChanged())));
+    const bgi = el('input', { type: 'color', value: s.bg || '#000000', 'aria-label': 'Pozadí' });
+    bgi.onchange = () => { recolorBg(s, s.bg || '#000000', bgi.value); s.bg = bgi.value; paintRedraw(); paintThumbs(); edChanged() };
+    props.append(el('div', { class: 'field' }, el('label', {}, 'Barva pozadí (přebarví pozadí na všech snímcích, guma a nové snímky ji použijí)'), bgi));
   } else {
     paint.scr = null;
     const cv = el('canvas', { class: 'round big', width: 480, height: 480, 'aria-label': 'Náhled displeje' });

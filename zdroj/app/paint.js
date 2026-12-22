@@ -1,12 +1,13 @@
 /* ===================== Kreslici editor animaci ===================== */
 const TOOLS = [['pen', 'Štětec'], ['eraser', 'Guma'], ['line', 'Čára'], ['rect', 'Obdélník'], ['ellipse', 'Kruh'], ['fill', 'Výplň'], ['text', 'Text'], ['pick', 'Kapátko']];
 const SWATCH = ['#ffffff', '#000000', '#ff3030', '#ff8a00', '#ffd000', '#3be36a', '#00ffff', '#2f6bff', '#b04dff', '#ff5fbf', '#8a5a2b', '#808080'];
+const bgCol = () => paint.scr?.bg || '#000000';
 const paint = { tool: 'pen', color: '#00ffff', size: 8, filled: true, onion: true, cur: 0, playing: false, scr: null, undo: new Map(), onChange: null };
 
 function ensureCanvas(f) {
   if (f.canvas) return f.canvas;
   const cv = el('canvas', { width: 240, height: 240 }), g = cv.getContext('2d', { willReadFrequently: true });
-  g.fillStyle = '#000'; g.fillRect(0, 0, 240, 240);
+  g.fillStyle = bgCol(); g.fillRect(0, 0, 240, 240);
   if (f.src) { const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0, 240, 240); paintRedraw(); paintThumbs() }; im.src = f.src }
   f.canvas = cv; return cv;
 }
@@ -62,7 +63,7 @@ function floodFill(g, x, y, hexc) {
   g.putImageData(im, 0, 0);
 }
 function shape(g, t, a, b) {
-  g.strokeStyle = g.fillStyle = paint.tool === 'eraser' ? '#000' : paint.color; g.lineWidth = paint.size; g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = g.fillStyle = paint.tool === 'eraser' ? bgCol() : paint.color; g.lineWidth = paint.size; g.lineCap = g.lineJoin = 'round';
   g.beginPath();
   if (t === 'line') { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); return }
   if (t === 'rect') g.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
@@ -125,6 +126,15 @@ async function importImages(list) {
   }
   if (added) { paint.cur = Math.min(paint.cur + 1, paint.scr.frames.length - 1); if (paint.scr.frames.length > added && !paint.scr.frames[0]) paint.cur = 0; paintRedraw(); changed() }
 }
+/* zmena pozadi: prebarvi plochy v barve stareho pozadi na vsech snimcich */
+function recolorBg(scr, from, to) {
+  const a = parseInt(from.slice(1), 16), b = parseInt(to.slice(1), 16), A = [a >> 16, a >> 8 & 255, a & 255], B = [b >> 16, b >> 8 & 255, b & 255];
+  for (const f of scr.frames) {
+    const g = ensureCanvas(f).getContext('2d'), im = g.getImageData(0, 0, 240, 240), d = im.data;
+    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - A[0]) + Math.abs(d[i + 1] - A[1]) + Math.abs(d[i + 2] - A[2]) < 40) { d[i] = B[0]; d[i + 1] = B[1]; d[i + 2] = B[2] }
+    g.putImageData(im, 0, 0); paint.undo.delete(f);
+  }
+}
 function dropImages(fl) { if (paint.scr) importImages(fl); else ask('Obrázky jdou vložit do animace', 'Nejdřív vyberte nebo přidejte obrazovku typu Kreslená animace.', 'OK', '') }
 
 /* vykresli UI kresleni do stage a panelu */
@@ -159,7 +169,7 @@ function paintMount(scr, stage, props, onChange) {
       act('Zkopírovat', () => { const f = blankFrame(cur().ms); f.canvas.getContext('2d').drawImage(ensureCanvas(cur()), 0, 0); scr.frames.splice(paint.cur + 1, 0, f); paint.cur++; paintRedraw(); changed() }),
       act('◀ Posunout', () => { if (paint.cur > 0) { const F = scr.frames;[F[paint.cur - 1], F[paint.cur]] = [F[paint.cur], F[paint.cur - 1]]; paint.cur--; paintRedraw(); changed() } }),
       act('Posunout ▶', () => { const F = scr.frames; if (paint.cur < F.length - 1) { [F[paint.cur + 1], F[paint.cur]] = [F[paint.cur], F[paint.cur + 1]]; paint.cur++; paintRedraw(); changed() } }),
-      act('Vyčistit', () => { pushUndo(); const g = ensureCanvas(cur()).getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 240, 240); paintRedraw(); changed() }),
+      act('Vyčistit', () => { pushUndo(); const g = ensureCanvas(cur()).getContext('2d'); g.fillStyle = bgCol(); g.fillRect(0, 0, 240, 240); paintRedraw(); changed() }),
       el('button', { class: 's d', onclick: () => { if (scr.frames.length > 1) { scr.frames.splice(paint.cur, 1); paint.cur = Math.min(paint.cur, scr.frames.length - 1); paintRedraw(); changed() } } }, 'Smazat snímek')),
     el('div', { class: 'two' },
       el('label', {}, 'Délka snímku (ms)', ms),
