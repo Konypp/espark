@@ -8,7 +8,7 @@ Webová aplikace pro ESP32 s kulatým displejem. Vyberete hotový program nebo s
 
 1. Otevřete **[konypp.github.io/espark](https://konypp.github.io/espark/)** v Chrome nebo Edge na počítači. Firefox a Safari se k desce přes USB připojit neumí.
 2. Bez internetu můžete použít stažený soubor [`espark.html`](espark.html) (na jeho stránce tlačítko **Download raw file**), který otevřete ve stejném prohlížeči.
-3. V **Nastavení desky** vyplňte WiFi a město, pokud chcete čas, teplotu nebo cenu bitcoinu.
+3. V **Nastavení desky** vyplňte WiFi a město, pokud chcete čas, teplotu nebo cenu bitcoinu. Pro události z kalendáře vložte tajnou adresu iCal (Google Kalendář nebo Outlook). Ukládá se jen v prohlížeči a v desce.
 4. Připojte desku přes USB, vyberte program a klikněte na **Nahrát**.
 5. Další úpravy už můžete posílat **přes Bluetooth**, i z Chrome na Androidu: v okně nahrávání zvolte *Poslat přes Bluetooth* a opište čtyřmístný kód, který ukáže displej.
 
@@ -16,7 +16,7 @@ Název a heslo WiFi se ukládají jen ve vašem prohlížeči a do desky. V tomt
 
 ## Co umí
 
-- **Knihovna:** 19 hotových programů s živým náhledem (oči, hodiny, teploměr, cena bitcoinu, vzkaz, animace).
+- **Knihovna:** 21 hotových programů s živým náhledem (oči, hodiny, teploměr, kalendář, cena bitcoinu, vzkaz, animace).
 - **Editor bez kódu:** skládání obrazovek a kreslení animací, i z obrázku nebo GIFu.
 - **Ruční nahrání:** vlastní soubory `.bin` a `.hex` na zvolené adresy.
 - **Export:** výtvor jako soubor `.espark` (sdílení, přenos mezi zařízeními, Načíst ze souboru) nebo jako hotový `.bin` pro desku na adresu 0x0.

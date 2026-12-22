@@ -1,5 +1,5 @@
 /* ===================== Editor obrazovek ===================== */
-const TYPES = { eyes: 'Oči', clock: 'Digitální hodiny', analog: 'Ručičkové hodiny', weather: 'Teplota venku', text: 'Text', anim: 'Kreslená animace', btc: 'Cena bitcoinu' };
+const TYPES = { eyes: 'Oči', clock: 'Digitální hodiny', analog: 'Ručičkové hodiny', weather: 'Teplota venku', text: 'Text', anim: 'Kreslená animace', btc: 'Cena bitcoinu', cal: 'Kalendář' };
 const F = {
   color: (k, n) => ({ k, n, kind: 'color' }), range: (k, n, a, b, s = 1) => ({ k, n, kind: 'range', a, b, s }),
   check: (k, n) => ({ k, n, kind: 'check' }), select: (k, n, o) => ({ k, n, kind: 'select', o }), text: (k, n) => ({ k, n, kind: 'text' }),
@@ -18,6 +18,8 @@ const SCHEMA = {
   weather: [{ colors: [F.color('accent', 'Nadpis'), F.color('bg', 'Pozadí')] }, F.text('label', 'Nadpis')],
   text: [{ colors: [F.color('bg', 'Pozadí')] }, { lines: true }, F.check('blink', 'Blikat')],
   anim: [],
+  cal: [{ colors: [F.color('color', 'Text'), F.color('accent', 'Nadpis'), F.color('accent2', 'Čas'), F.color('bg', 'Pozadí')] },
+    F.select('style', 'Co ukazovat', [['next', 'nejbližší událost a odpočet'], ['today', 'dnešní program (až 4 události)']]), F.text('label', 'Vlastní nadpis (nepovinné)')],
   btc: [{ colors: [F.color('color', 'Cena'), F.color('accent', 'Nadpis'), F.color('up', 'Roste'), F.color('down', 'Klesá'), F.color('bg', 'Pozadí')] },
     F.select('currency', 'Měna', [['usd', 'americký dolar (USD)'], ['czk', 'koruna (Kč)'], ['eur', 'euro (EUR)']]), F.text('label', 'Nadpis'), F.check('chart', 'Graf za posledních 24 hodin')],
 };
@@ -103,7 +105,7 @@ function edRenderStage() {
       bs[0].style.outline = '3px solid var(--blue2)';
       ctl.append(el('span', { class: 'hint', style: 'margin:0' }, 'Vyzkoušet náladu:'), ...bs);
     }
-    stage.append(cv, ctl, el('p', { class: 'hint' }, s.type === 'btc' ? 'Cena se v náhledu načte z CoinGecko, když to jde. Deska ji stahuje každých 5 minut.' : s.type === 'weather' || (s.type === 'text' && /\{teplota\}/.test(JSON.stringify(s.lines))) ? 'Teplota v náhledu je ukázková, deska ji stáhne z internetu.' : 'Živý náhled, takhle to bude vypadat na displeji.'));
+    stage.append(cv, ctl, el('p', { class: 'hint' }, s.type === 'cal' ? 'V náhledu jsou ukázkové události. Deska stahuje váš kalendář každých 15 minut, adresu zadáte v Nastavení desky.' : s.type === 'btc' ? 'Cena se v náhledu načte z CoinGecko, když to jde. Deska ji stahuje každých 5 minut.' : s.type === 'weather' || (s.type === 'text' && /\{teplota\}/.test(JSON.stringify(s.lines))) ? 'Teplota v náhledu je ukázková, deska ji stáhne z internetu.' : 'Živý náhled, takhle to bude vypadat na displeji.'));
     const onCh = () => edChanged();
     for (const f of SCHEMA[s.type]) {
       if (f.colors) props.append(el('div', { class: 'colors' }, f.colors.map(c => field(s, c, onCh))));

@@ -44,7 +44,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('dlg').hidde
 /* --- nastaveni desky --- */
 const CITIES = [['Praha', 50.08, 14.43], ['Brno', 49.2, 16.61], ['Ostrava', 49.83, 18.29], ['Havířov', 49.78, 18.43], ['Plzeň', 49.75, 13.38], ['Liberec', 50.77, 15.06], ['Olomouc', 49.59, 17.25], ['České Budějovice', 48.97, 14.47], ['Hradec Králové', 50.21, 15.83], ['Ústí nad Labem', 50.66, 14.03], ['Pardubice', 50.04, 15.78], ['Zlín', 49.22, 17.67], ['Jihlava', 49.4, 15.59], ['Karlovy Vary', 50.23, 12.87], ['Bratislava', 48.15, 17.11]];
 const PINS = [['sck', 'SCL / SCK', 6], ['mosi', 'SDA / MOSI', 7], ['dc', 'DC', 5], ['cs', 'CS', 10], ['rst', 'RST', 4], ['bl', 'BL (podsvícení)', -1], ['buzzer', 'Bzučák', 3], ['button', 'Tlačítko', 9]];
-const DEF_SET = { ssid: '', pass: '', lat: 50.08, lon: 14.43, auto: 0, alarm: { on: true, h: 7, m: 0 }, night: { on: true, from: 22, to: 6 }, rotation: 0, spiHz: 40000000, pins: Object.fromEntries(PINS.map(p => [p[0], p[2]])), tz: 'CET-1CEST,M3.5.0,M10.5.0/3' };
+const DEF_SET = { ssid: '', pass: '', ical: '', lat: 50.08, lon: 14.43, auto: 0, alarm: { on: true, h: 7, m: 0 }, night: { on: true, from: 22, to: 6 }, rotation: 0, spiHz: 40000000, pins: Object.fromEntries(PINS.map(p => [p[0], p[2]])), tz: 'CET-1CEST,M3.5.0,M10.5.0/3' };
 let SET = Object.assign(clone(DEF_SET), ls.get('settings', {}));
 SET.pins = Object.assign(clone(DEF_SET.pins), SET.pins); SET.alarm = Object.assign(clone(DEF_SET.alarm), SET.alarm); SET.night = Object.assign(clone(DEF_SET.night), SET.night);
 const getSet = () => SET;
@@ -55,7 +55,7 @@ function initSettings() {
   const pins = $('s-pins');
   for (const [k, n] of PINS) pins.append(el('label', {}, n, el('input', { type: 'number', min: -1, max: 48, id: 's-pin-' + k })));
   const fill = () => {
-    $('s-ssid').value = SET.ssid; $('s-pass').value = SET.pass; $('s-lat').value = SET.lat; $('s-lon').value = SET.lon;
+    $('s-ssid').value = SET.ssid; $('s-pass').value = SET.pass; $('s-ical').value = SET.ical || ''; $('s-lat').value = SET.lat; $('s-lon').value = SET.lon;
     const ci = CITIES.findIndex(c => Math.abs(c[1] - SET.lat) < .01 && Math.abs(c[2] - SET.lon) < .01); city.value = ci < 0 ? '' : ci;
     $('s-auto').value = SET.auto; $('s-alarm').checked = SET.alarm.on; $('s-ah').value = SET.alarm.h; $('s-am').value = SET.alarm.m;
     $('s-night').checked = SET.night.on; $('s-nf').value = SET.night.from; $('s-nt').value = SET.night.to;
@@ -65,6 +65,7 @@ function initSettings() {
   const num = (id, d, a, b) => { const v = parseFloat($(id).value); return isNaN(v) ? d : Math.min(b, Math.max(a, v)) };
   const read = () => {
     SET.ssid = $('s-ssid').value.trim(); SET.pass = $('s-pass').value;
+    SET.ical = $('s-ical').value.trim().replace(/^webcals?:\/\//i, 'https://');
     SET.lat = num('s-lat', 50.08, -90, 90); SET.lon = num('s-lon', 14.43, -180, 180);
     SET.auto = +$('s-auto').value; SET.alarm = { on: $('s-alarm').checked, h: num('s-ah', 7, 0, 23) | 0, m: num('s-am', 0, 0, 59) | 0 };
     SET.night = { on: $('s-night').checked, from: num('s-nf', 22, 0, 23) | 0, to: num('s-nt', 6, 0, 23) | 0 };
@@ -79,4 +80,4 @@ function initSettings() {
 }
 
 /* nastaveni tak, jak ho cte firmware */
-const deviceSettings = () => ({ ssid: SET.ssid, pass: SET.pass, tz: SET.tz, lat: SET.lat, lon: SET.lon, auto: SET.auto, alarm: SET.alarm, night: SET.night, rotation: SET.rotation, spiHz: SET.spiHz, pins: SET.pins });
+const deviceSettings = () => ({ ssid: SET.ssid, pass: SET.pass, ical: SET.ical || '', tz: SET.tz, lat: SET.lat, lon: SET.lon, auto: SET.auto, alarm: SET.alarm, night: SET.night, rotation: SET.rotation, spiHz: SET.spiHz, pins: SET.pins });

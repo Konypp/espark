@@ -183,7 +183,7 @@ label{font-size:14px;color:var(--mute);display:grid;gap:4px}
       <div class="row" style="margin-top:10px">
         <select id="ed-addtype" aria-label="Typ nové obrazovky">
           <option value="eyes">Oči</option><option value="clock">Digitální hodiny</option><option value="analog">Ručičkové hodiny</option>
-          <option value="weather">Teplota venku</option><option value="text">Text</option><option value="anim">Kreslená animace</option><option value="btc">Cena bitcoinu</option>
+          <option value="weather">Teplota venku</option><option value="text">Text</option><option value="anim">Kreslená animace</option><option value="btc">Cena bitcoinu</option><option value="cal">Kalendář</option>
         </select>
         <button id="ed-add" style="width:100%">Přidat obrazovku</button>
       </div>
@@ -209,6 +209,11 @@ label{font-size:14px;color:var(--mute);display:grid;gap:4px}
       <label>Heslo<input type="password" id="s-pass" autocomplete="off"></label>
       <label>Místo pro teplotu<select id="s-city"></select></label>
       <div class="two"><label>Zeměpisná šířka<input type="number" step="0.01" id="s-lat"></label><label>Délka<input type="number" step="0.01" id="s-lon"></label></div>
+    </div>
+    <div class="panel">
+      <h3>Kalendář</h3>
+      <label>Tajná adresa kalendáře ve formátu iCal<input type="password" id="s-ical" autocomplete="off" spellcheck="false" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></label>
+      <p class="hint" style="margin:0">Google Kalendář: Nastavení → váš kalendář → Integrace kalendáře → Tajná adresa ve formátu iCal. Outlook: Nastavení → Kalendář → Sdílené kalendáře → Publikovat kalendář → odkaz ICS. Adresa funguje jako heslo ke čtení kalendáře. Uloží se jen v tomto prohlížeči a v desce.</p>
     </div>
     <div class="panel">
       <h3>Chování</h3>

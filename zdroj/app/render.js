@@ -26,6 +26,7 @@ const DEF = {
   weather: { bg: '#000000', accent: '#00ffff', label: 'Venku' },
   text: { bg: '#000000', blink: false, lines: [{ t: 'Ahoj!', s: 3, c: '#ffff00' }, { t: '{cas}', s: 2, c: '#ffffff' }] },
   anim: { bg: '#000000', frames: [] },
+  cal: { bg: '#000000', color: '#ffffff', accent: '#00ffff', accent2: '#ffd000', style: 'next', label: '' },
   btc: { bg: '#000000', color: '#ffffff', accent: '#f7931a', up: '#2ee66b', down: '#ff4d4d', currency: 'usd', chart: true, label: 'Bitcoin' },
 };
 const full = s => Object.assign({}, DEF[s.type] || {}, s);
@@ -51,7 +52,7 @@ class Player {
     }
     const s = full(list[this.o.only ?? this.idx] || { type: 'text', lines: [{ t: 'zadna obrazovka', s: 1, c: '#888888' }] });
     g.fillStyle = q(s.bg); g.fillRect(0, 0, 240, 240);
-    const f = { btc: this.btc, eyes: this.eyes, clock: this.clock, analog: this.analog, weather: this.weather, text: this.text, anim: this.anim }[s.type];
+    const f = { cal: this.cal, btc: this.btc, eyes: this.eyes, clock: this.clock, analog: this.analog, weather: this.weather, text: this.text, anim: this.anim }[s.type];
     if (f) f.call(this, s, t, S);
   }
   /* --- primitiva jako Adafruit GFX --- */
@@ -157,6 +158,31 @@ class Player {
     g.lineWidth = 1; g.strokeStyle = q(SEDA); g.beginPath(); g.roundRect(50.5, 160.5, 139, 15, 8); g.stroke();
     this.rrect(54, 164, Math.max(8, Math.min(132, Math.trunc((tp + 15) / 55 * 132))), 8, 4, c);
   }
+  /* --- kalendar (v nahledu ukazkove udalosti) --- */
+  fit(text, y, w, v1, v2, c, x = 120) {
+    const g = this.g; text = bezDiakritiky(text); g.font = FONT[v1];
+    const mw = t => { const m = g.measureText(t); return m.actualBoundingBoxLeft + m.actualBoundingBoxRight };
+    if (mw(text) <= w) return this.txt(text, y, v1, c, x);
+    g.font = FONT[v2]; let t = text;
+    for (let n = text.length; n > 1 && mw(t) > w; n--) t = text.slice(0, n - 2) + '..';
+    return this.txt(t, y, v2, c, x);
+  }
+  cal(b) {
+    const d = this.now(), ev = sampleEvents(d);
+    if (b.style === 'today') {
+      this.txt(b.label || 'Dnes', 48, 2, b.accent);
+      ev.filter(e => e.dnes).slice(0, 4).forEach((e, r) => {
+        const y = [86, 116, 146, 176][r], pul = Math.trunc(Math.sqrt(118 * 118 - (y - 120) ** 2)) - 14;
+        this.fit(e.cas, y, 60, 2, 1, b.accent2, 120 - pul + 30); this.fit(e.nazev, y, 2 * pul - 70, 1, 1, b.color, 155);
+      });
+    } else {
+      const e = ev[0];
+      this.txt(b.label || 'Pristi udalost', 52, 1, b.accent);
+      this.fit(e.nazev, 95, 196, 2, 1, b.color);
+      this.txt(`dnes ${e.cas}`, 132, 1, b.color);
+      this.txt(e.za, 172, 2, b.accent2);
+    }
+  }
   /* --- bitcoin --- */
   btc(b) {
     const k = btcData(b.currency), g = this.g;
@@ -195,6 +221,11 @@ class Player {
     const im = frameImg(F[this.frame]); if (im) this.g.drawImage(im, 0, 0, 240, 240);
     if (t >= this.nextFrame) { this.nextFrame = t + (F[this.frame].ms || 100); this.frame = (this.frame + 1) % F.length }
   }
+}
+/* ukazkove udalosti pro nahled kalendare */
+function sampleEvents(d) {
+  const m = d.getHours() * 60 + d.getMinutes(), next = Math.min(23 * 60 + 30, m + 95), h = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
+  return [{ nazev: 'Schuzka s Janou', cas: h(next - next % 15), za: 'za 1 h 35 min', dnes: true }, { nazev: 'Trenink', cas: '17:30', dnes: true }, { nazev: 'Nakup na vecer', cas: '19:00', dnes: true }];
 }
 /* cena bitcoinu pro nahled: zkusi CoinGecko, jinak ukazkova data */
 const btcCache = {};

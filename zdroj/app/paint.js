@@ -126,6 +126,20 @@ async function importImages(list) {
   }
   if (added) { paint.cur = Math.min(paint.cur + 1, paint.scr.frames.length - 1); if (paint.scr.frames.length > added && !paint.scr.frames[0]) paint.cur = 0; paintRedraw(); changed() }
 }
+/* otoceni a zrcadleni snimku (o libovolny uhel, kolem stredu) */
+function transformFrame(f, deg, fx, fy) {
+  const cv = ensureCanvas(f), tmp = el('canvas', { width: 240, height: 240 });
+  tmp.getContext('2d').drawImage(cv, 0, 0);
+  const g = cv.getContext('2d');
+  g.save(); g.fillStyle = bgCol(); g.fillRect(0, 0, 240, 240);
+  g.translate(120, 120); g.rotate(deg * Math.PI / 180); g.scale(fx ? -1 : 1, fy ? -1 : 1);
+  g.drawImage(tmp, -120, -120); g.restore();
+}
+function transformFrames(deg, fx, fy) {
+  const all = $('pt-all')?.checked, F = all ? paint.scr.frames : [paint.scr.frames[paint.cur]];
+  for (const f of F) { if (f === paint.scr.frames[paint.cur]) pushUndo(); else paint.undo.delete(f); transformFrame(f, deg, fx, fy) }
+  paintRedraw(); changed();
+}
 /* zmena pozadi: prebarvi plochy v barve stareho pozadi na vsech snimcich */
 function recolorBg(scr, from, to) {
   const a = parseInt(from.slice(1), 16), b = parseInt(to.slice(1), 16), A = [a >> 16, a >> 8 & 255, a & 255], B = [b >> 16, b >> 8 & 255, b & 255];
@@ -171,6 +185,13 @@ function paintMount(scr, stage, props, onChange) {
       act('Posunout ▶', () => { const F = scr.frames; if (paint.cur < F.length - 1) { [F[paint.cur + 1], F[paint.cur]] = [F[paint.cur], F[paint.cur + 1]]; paint.cur++; paintRedraw(); changed() } }),
       act('Vyčistit', () => { pushUndo(); const g = ensureCanvas(cur()).getContext('2d'); g.fillStyle = bgCol(); g.fillRect(0, 0, 240, 240); paintRedraw(); changed() }),
       el('button', { class: 's d', onclick: () => { if (scr.frames.length > 1) { scr.frames.splice(paint.cur, 1); paint.cur = Math.min(paint.cur, scr.frames.length - 1); paintRedraw(); changed() } } }, 'Smazat snímek')),
+    el('h3', {}, 'Otočit a zrcadlit'),
+    el('div', { class: 'row' },
+      act('↺ 90°', () => transformFrames(-90)), act('↻ 90°', () => transformFrames(90)), act('180°', () => transformFrames(180)),
+      act('Zrcadlit ↔', () => transformFrames(0, true, false)), act('Převrátit ↕', () => transformFrames(0, false, true))),
+    el('div', { class: 'row' },
+      (() => { const a = el('input', { type: 'number', min: -180, max: 180, value: 15, style: 'width:90px', 'aria-label': 'Úhel ve stupních' }); return el('label', { class: 'chk' }, 'O úhel', a, act('Otočit', () => transformFrames(+a.value || 0)), '°') })(),
+      el('label', { class: 'chk' }, el('input', { type: 'checkbox', id: 'pt-all', checked: true }), 'všem snímkům')),
     el('div', { class: 'two' },
       el('label', {}, 'Délka snímku (ms)', ms),
       el('label', {}, 'Všem snímkům', el('button', { class: 's', onclick: () => { for (const f of scr.frames) f.ms = Math.max(20, +ms.value || 100); changed() } }, 'Nastavit stejně'))),

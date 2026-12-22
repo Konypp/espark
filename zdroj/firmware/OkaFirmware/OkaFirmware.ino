@@ -7,6 +7,7 @@
 // Tlacitko: kratky stisk = dalsi obrazovka (nebo vypnuti budiku), podrzet 1 s = budik zap/vyp
 
 #include "typy.h"
+#include "ical.h"
 #include <SPI.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -22,7 +23,7 @@
 #include <Fonts/FreeSans9pt7b.h>
 #include <NimBLEDevice.h>
 
-#define FW_VERSION "1.1"
+#define FW_VERSION "1.2"
 #define MAX_SCREENS 12
 #define MAX_FRAMES 200
 
@@ -42,6 +43,7 @@ uint16_t barva565(const char* s, uint16_t vychozi) {
 struct Nastaveni {
   char ssid[33] = "", heslo[65] = "";
   char tz[64] = "CET-1CEST,M3.5.0,M10.5.0/3";
+  char ical[300] = "";
   float sirka = 50.08, delka = 14.43;
   int sck = 6, mosi = 7, dc = 5, cs = 10, rst = 4, bl = -1, bzucak = 3, tlacitko = 9;
   int rotace = 0;
@@ -70,6 +72,14 @@ float btcCena = 0, btcZmena = 0, btcGraf[48];
 int btcBodu = 0;
 unsigned long dalsiBtc = 0;
 const char* MENY[] = { "usd", "czk", "eur" };
+
+// kalendar (stahuje se v samostatne uloze, aby displej nezamrzl)
+bool chciKal = false;
+volatile bool mamKal = false;
+Udalost kalUd[MAX_UDALOSTI];
+int kalPocet = 0;
+SemaphoreHandle_t kalZamek = nullptr;
+char kalChyba[24] = "";
 
 // ---------------- nacteni obsahu ----------------
 static const char VYCHOZI[] PROGMEM = R"({"settings":{},"screens":[{"type":"eyes"},{"type":"clock"}]})";
@@ -121,6 +131,14 @@ void nactiObrazovku(JsonObject o, Obrazovka& b) {
     strlcpy(b.nadpis, o["label"] | "Bitcoin", sizeof(b.nadpis));
     if (btcMena < 0) btcMena = b.mena;
     chciBtc = true;
+  } else if (!strcmp(t, "cal")) {
+    b.typ = T_KAL;
+    b.barva = barva565(o["color"] | "#ffffff", BILA);
+    b.barva2 = barva565(o["accent"] | "#00ffff", 0x07FF);
+    b.barva3 = barva565(o["accent2"] | "#ffd000", 0xFE80);
+    b.styl = !strcmp(o["style"] | "next", "today") ? 1 : 0;
+    strlcpy(b.nadpis, o["label"] | "", sizeof(b.nadpis));
+    chciKal = true;
   } else if (!strcmp(t, "text")) {
     b.typ = T_TEXT;
     b.blikat = o["blink"] | false;
@@ -169,6 +187,7 @@ void nactiObsah() {
   strlcpy(S.ssid, n["ssid"] | "", sizeof(S.ssid));
   strlcpy(S.heslo, n["pass"] | "", sizeof(S.heslo));
   strlcpy(S.tz, n["tz"] | S.tz, sizeof(S.tz));
+  strlcpy(S.ical, n["ical"] | "", sizeof(S.ical));
   S.sirka = n["lat"] | S.sirka; S.delka = n["lon"] | S.delka;
   JsonObject pin = n["pins"];
   S.sck = pin["sck"] | S.sck; S.mosi = pin["mosi"] | S.mosi; S.dc = pin["dc"] | S.dc; S.cs = pin["cs"] | S.cs;
@@ -458,6 +477,134 @@ void kresliBtc(const Obrazovka& b) {
   }
 }
 
+// ---------------- kalendar ----------------
+void kalendarUloha(void*) {
+  static Udalost nove[MAX_UDALOSTI];
+  static IcalCtecka ctecka;
+  for (;;) {
+    time_t ted = time(nullptr);
+    if (!S.ical[0] || WiFi.status() != WL_CONNECTED || ted < 1700000000 || budikZvoni) { vTaskDelay(pdMS_TO_TICKS(5000)); continue; }
+    bool ok = false;
+    {
+      WiFiClientSecure klient; klient.setInsecure();
+      HTTPClient http; http.useHTTP10(true); http.setConnectTimeout(8000); http.setTimeout(10000);
+      http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+      bool zabezpecene = !strncmp(S.ical, "https", 5);
+      WiFiClient obyc;
+      bool zacal = zabezpecene ? http.begin(klient, S.ical) : http.begin(obyc, S.ical);
+      if (zacal) {
+        int kod = http.GET();
+        if (kod == 200) {
+          ctecka.zacni(ted - 12 * 3600, ted + 8 * 86400, nove, MAX_UDALOSTI);
+          WiFiClient* s = http.getStreamPtr();
+          static char buf[512];
+          unsigned long konec = millis() + 90000;
+          while ((http.connected() || s->available()) && millis() < konec) {
+            int n = s->available();
+            if (n <= 0) { vTaskDelay(pdMS_TO_TICKS(10)); continue; }
+            n = s->readBytes(buf, min(n, (int)sizeof(buf)));
+            for (int i = 0; i < n; i++) ctecka.znak(buf[i]);
+          }
+          ctecka.konec();
+          xSemaphoreTake(kalZamek, portMAX_DELAY);
+          memcpy(kalUd, nove, sizeof(nove)); kalPocet = ctecka.pocet;
+          xSemaphoreGive(kalZamek);
+          mamKal = ok = true; kalChyba[0] = 0;
+        } else snprintf(kalChyba, sizeof(kalChyba), "chyba %d", kod);
+        Serial.printf("Kalendar: HTTP %d, udalosti %d, volna pamet %u\n", kod, ok ? ctecka.pocet : 0, ESP.getFreeHeap());
+        http.end();
+      } else strcpy(kalChyba, "spatna adresa");
+    }
+    vTaskDelay(pdMS_TO_TICKS(ok ? 15UL * 60000UL : 120000UL));
+  }
+}
+
+// text, ktery se vejde do sirky; kdyz ne, zkusi mensi pismo a pak zkrati
+void textVejit(const char* text, int y, int sirka, const GFXfont* f1, const GFXfont* f2, uint16_t barva, int x = 120) {
+  int16_t x1, y1; uint16_t w, h;
+  c->setFont(f1); c->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+  if (w <= sirka) { textNaStred(text, y, f1, barva, x); return; }
+  char t[48]; strlcpy(t, text, sizeof(t));
+  c->setFont(f2);
+  for (int n = strlen(t); n > 1; n--) {
+    if (n < (int)strlen(text)) { t[n] = 0; if (n > 3) { t[n - 1] = '.'; t[n - 2] = '.'; } }
+    c->getTextBounds(t, 0, 0, &x1, &y1, &w, &h);
+    if (w <= sirka) break;
+  }
+  textNaStred(t, y, f2, barva, x);
+}
+
+const char* DNY_KRATCE[] = { "ne", "po", "ut", "st", "ct", "pa", "so" };
+void kdyUdalost(const Udalost& u, char* ven, size_t max) {
+  time_t ted = time(nullptr);
+  struct tm a, b; localtime_r(&ted, &a); localtime_r(&u.zac, &b);
+  long dnyRozdil = (long)(dnyOdEpochy(b.tm_year + 1900, b.tm_mon + 1, b.tm_mday) - dnyOdEpochy(a.tm_year + 1900, a.tm_mon + 1, a.tm_mday));
+  char den[20];
+  if (dnyRozdil == 0) strcpy(den, "dnes"); else if (dnyRozdil == 1) strcpy(den, "zitra");
+  else if (dnyRozdil < 0) strcpy(den, "od vcera");
+  else snprintf(den, sizeof(den), "%s %d. %d.", DNY_KRATCE[b.tm_wday], b.tm_mday, b.tm_mon + 1);
+  if (u.celyDen) snprintf(ven, max, "%s, cely den", den);
+  else snprintf(ven, max, "%s %d:%02d", den, b.tm_hour, b.tm_min);
+}
+
+void kresliKalendar(const Obrazovka& b) {
+  if (!S.ical[0]) { textNaStred("Kalendar", 95, &FreeSansBold12pt7b, b.barva2); textNaStred("vlozte adresu", 130, &FreeSans9pt7b, BILA); textNaStred("v Nastaveni desky", 152, &FreeSans9pt7b, BILA); return; }
+  if (!mamKal) {
+    textNaStred("Kalendar", 95, &FreeSansBold12pt7b, b.barva2);
+    textNaStred(kalChyba[0] ? kalChyba : S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "nacitam..." : "hledam WiFi", 135, &FreeSans9pt7b, BILA);
+    return;
+  }
+  Udalost u[MAX_UDALOSTI]; int n;
+  xSemaphoreTake(kalZamek, portMAX_DELAY); n = kalPocet; memcpy(u, kalUd, sizeof(u)); xSemaphoreGive(kalZamek);
+  time_t ted = time(nullptr);
+  char t[48];
+  if (b.styl == 0) {
+    int i = 0; while (i < n && u[i].kon <= ted) i++;
+    textNaStred(b.nadpis[0] ? b.nadpis : "Pristi udalost", 52, &FreeSans9pt7b, b.barva2);
+    if (i >= n) { textNaStred("Nic v planu", 118, &FreeSansBold12pt7b, b.barva); textNaStred("pristich 8 dni", 150, &FreeSans9pt7b, SEDA); return; }
+    const Udalost& e = u[i];
+    textVejit(e.nazev, 95, 196, &FreeSansBold12pt7b, &FreeSans9pt7b, b.barva);
+    kdyUdalost(e, t, sizeof(t));
+    textNaStred(t, 132, &FreeSans9pt7b, b.barva);
+    long s = (long)(e.zac - ted);
+    if (s <= 0) { long z = (long)(e.kon - ted) / 60; if (e.celyDen) strcpy(t, "dnes"); else if (z < 60) snprintf(t, sizeof(t), "jeste %ld min", z); else snprintf(t, sizeof(t), "jeste %ld h %ld min", z / 60, z % 60); textNaStred("prave ted", 168, &FreeSansBold12pt7b, b.barva3); textNaStred(t, 196, &FreeSans9pt7b, SEDA); }
+    else {
+      long m = (s + 59) / 60;
+      if (m < 60) snprintf(t, sizeof(t), "za %ld min", m);
+      else if (m < 24 * 60) snprintf(t, sizeof(t), "za %ld h %ld min", m / 60, m % 60);
+      else { long d = m / (24 * 60); snprintf(t, sizeof(t), "za %ld %s", d, d < 5 ? "dny" : "dni"); }
+      textNaStred(t, 172, &FreeSansBold12pt7b, b.barva3);
+    }
+  } else {
+    struct tm a; localtime_r(&ted, &a);
+    struct tm p = a; p.tm_hour = 0; p.tm_min = 0; p.tm_sec = 0; p.tm_isdst = -1; time_t pulnoc = mktime(&p);
+    p.tm_mday += 1; p.tm_isdst = -1; time_t zitra = mktime(&p);
+    textNaStred(b.nadpis[0] ? b.nadpis : "Dnes", 48, &FreeSansBold12pt7b, b.barva2);
+    const int Y[] = { 86, 116, 146, 176 };
+    int r = 0, zbyva = 0;
+    for (int i = 0; i < n; i++) {
+      if (u[i].zac >= zitra || u[i].kon <= pulnoc || u[i].kon <= ted) continue;
+      if (r >= 4) { zbyva++; continue; }
+      struct tm z; localtime_r(&u[i].zac, &z);
+      char cas[12];
+      if (u[i].celyDen) strcpy(cas, "den"); else if (u[i].zac < pulnoc) strcpy(cas, "..."); else snprintf(cas, sizeof(cas), "%d:%02d", z.tm_hour, z.tm_min);
+      int y = Y[r], pul = (int)sqrt(118.0 * 118 - (y - 120) * (y - 120)) - 14;
+      textVejit(cas, y, 60, &FreeSansBold12pt7b, &FreeSans9pt7b, b.barva3, 120 - pul + 30);
+      textVejit(u[i].nazev, y, 2 * pul - 70, &FreeSans9pt7b, &FreeSans9pt7b, b.barva, 120 + 35);
+      r++;
+    }
+    if (r == 4 && zbyva) {
+      // posledni radek nahradime souhrnem
+    }
+    if (zbyva) { snprintf(t, sizeof(t), "+ %d dalsi", zbyva); textNaStred(t, 204, &FreeSans9pt7b, SEDA); }
+    if (r == 0) {
+      textNaStred("Dnes nic", 108, &FreeSansBold12pt7b, b.barva);
+      int i = 0; while (i < n && u[i].zac < zitra) i++;
+      if (i < n) { char k[32]; kdyUdalost(u[i], k, sizeof(k)); snprintf(t, sizeof(t), "pak: %s", k); textNaStred(t, 145, &FreeSans9pt7b, SEDA); textVejit(u[i].nazev, 170, 180, &FreeSans9pt7b, &FreeSans9pt7b, b.barva); }
+    }
+  }
+}
+
 // ---------------- text ----------------
 void dosad(const char* vzor, char* ven, size_t max) {
   struct tm t; bool cas = zjistiCas(t);
@@ -736,6 +883,8 @@ void setup() {
   }
   dalsiPrepnuti = millis() + S.autoSek * 1000UL;
   bleStart();
+  kalZamek = xSemaphoreCreateMutex();
+  if (chciKal && S.ical[0]) xTaskCreate(kalendarUloha, "kalendar", 12288, nullptr, 1, nullptr);
   Serial.printf("Volna pamet: %u B\n", ESP.getFreeHeap());
 }
 
@@ -759,6 +908,7 @@ void loop() {
     case T_TEXT:    kresliText(b, ted); break;
     case T_ANIM:    kresliAnimaci(b, ted); break;
     case T_BTC:     kresliBtc(b); break;
+    case T_KAL:     kresliKalendar(b); break;
   }
   tft->drawRGBBitmap(0, 0, c->getBuffer(), 240, 240);
   delay(5);
