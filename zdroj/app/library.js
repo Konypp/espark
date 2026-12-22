@@ -5,8 +5,24 @@ function previewCanvas(project, cycle = 2600) {
   return c;
 }
 function card(title, desc, tags, pv, buttons) {
-  return el('div', { class: 'card' }, el('div', { class: 'pv' }, pv), el('h3', {}, title), desc ? el('p', {}, desc) : null,
-    tags?.length ? el('div', { class: 'tags' }, tags.map(t => el('span', { class: 'tag' }, t))) : null, el('div', { class: 'row' }, buttons));
+  const c = el('div', { class: 'card' }, el('div', { class: 'pv' }, pv), el('div', { class: 'bd' }, el('h3', {}, title), desc ? el('p', {}, desc) : null,
+    tags?.length ? el('div', { class: 'tags' }, tags.map(t => el('span', { class: 'tag' }, t))) : null, el('div', { class: 'row' }, buttons)));
+  c.dataset.k = (title + ' ' + (desc || '') + ' ' + (tags || []).join(' ')).toLowerCase(); c.dataset.t = (tags || []).join('|');
+  return c;
+}
+/* hledani a filtr stitku v knihovne */
+let libTag = '';
+function filterLibrary() {
+  const q = $('lib-q').value.trim().toLowerCase(); let n = 0;
+  for (const c of $('lib-pre').children) { const ok = (!q || c.dataset.k.includes(q)) && (!libTag || c.dataset.t.split('|').includes(libTag)); c.hidden = !ok; n += ok }
+  $('lib-cnt').textContent = n === PRESETS.length ? n : `${n} z ${PRESETS.length}`;
+  for (const b of $('lib-tags').children) b.setAttribute('aria-pressed', b.dataset.t === libTag);
+}
+function buildTagFilter() {
+  const count = {}; for (const p of PRESETS) for (const t of p.tags || []) count[t] = (count[t] || 0) + 1;
+  const tags = Object.keys(count).filter(t => t !== 'WiFi').sort((a, b) => count[b] - count[a]);
+  $('lib-tags').replaceChildren(...['', ...tags].map(t => el('button', { 'data-t': t, 'aria-pressed': 'false', onclick: () => { libTag = t; filterLibrary() } }, t || 'Vše')));
+  $('lib-q').oninput = filterLibrary;
 }
 async function renderLibrary() {
   for (const p of [...players]) if (!p.cv.isConnected || p.cv.closest('#v-lib')) players.delete(p);
@@ -18,6 +34,8 @@ async function renderLibrary() {
       el('button', { onclick: () => openInEditor(pr) }, 'Upravit'),
       el('button', { onclick: () => exportDialog(pr) }, 'Export')]));
   }
+  if (!$('lib-tags').children.length) buildTagFilter();
+  filterLibrary();
   const my = $('lib-my'); my.textContent = '';
   const projects = (await db.all('projects')).sort((a, b) => (b.saved || 0) - (a.saved || 0));
   if (!projects.length) my.append(el('p', { class: 'hint' }, 'Zatím nic. Otevřete program v editoru přes Upravit, nebo začněte s prázdným.'));
