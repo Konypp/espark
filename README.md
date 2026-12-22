@@ -10,6 +10,7 @@ Webová aplikace pro ESP32 s kulatým displejem. Vyberete hotový program nebo s
 2. Bez internetu můžete použít stažený soubor [`espark.html`](espark.html) (na jeho stránce tlačítko **Download raw file**), který otevřete ve stejném prohlížeči.
 3. V **Nastavení desky** vyplňte WiFi a město, pokud chcete čas, teplotu nebo cenu bitcoinu.
 4. Připojte desku přes USB, vyberte program a klikněte na **Nahrát**.
+5. Další úpravy už můžete posílat **přes Bluetooth**, i z Chrome na Androidu: v okně nahrávání zvolte *Poslat přes Bluetooth* a opište čtyřmístný kód, který ukáže displej.
 
 Název a heslo WiFi se ukládají jen ve vašem prohlížeči a do desky. V tomto repozitáři nejsou.
 
@@ -18,6 +19,7 @@ Název a heslo WiFi se ukládají jen ve vašem prohlížeči a do desky. V tomt
 - **Knihovna:** 13 hotových programů s živým náhledem (oči, hodiny, teploměr, cena bitcoinu, vzkaz, animace).
 - **Editor bez kódu:** skládání obrazovek a kreslení animací, i z obrázku nebo GIFu.
 - **Ruční nahrání:** vlastní soubory `.bin` a `.hex` na zvolené adresy.
+- **Bluetooth:** bezdrátové posílání obrazovek a nastavení do desky (firmware 1.1 a novější).
 - **Sériový monitor:** čtení výstupu desky a odesílání textu.
 
 ## Podporovaný hardware
@@ -50,6 +52,6 @@ tar xzf esptool-js-0.7.1.tgz
 node zdroj/build/build2.mjs package/bundle.js zdroj/app espark.html
 ```
 
-Firmware se překládá s jádrem ESP32 3.3.13 a knihovnami Adafruit GFX, Adafruit GC9A01A a ArduinoJson 7, deska `esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=default`.
+Firmware se překládá s jádrem ESP32 3.3.13 a knihovnami Adafruit GFX, Adafruit GC9A01A, ArduinoJson 7 a NimBLE-Arduino 2.6, deska `esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=no_ota`. Obsah z aplikace leží v oddílu spiffs na adrese 0x210000.
 
 Aplikace obsahuje [esptool-js](https://github.com/espressif/esptool-js) od Espressif Systems (licence Apache 2.0).

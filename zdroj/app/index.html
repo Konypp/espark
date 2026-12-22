@@ -153,7 +153,7 @@ label{font-size:14px;color:var(--mute);display:grid;gap:4px}
   <button role="tab" data-v="mon" aria-selected="false">Sériový monitor</button>
 </div></nav>
 <main><div class="wrap">
-<div class="warn" id="nows" hidden><strong>Tento prohlížeč nepodporuje Web Serial.</strong> Otevřete soubor v Google Chrome, Microsoft Edge nebo Opeře na počítači. Knihovnu i editor si můžete prohlížet, nahrávat ale nepůjde.</div>
+<div class="warn" id="nows" hidden><strong>Tento prohlížeč neumí USB.</strong> <span id="nows-t">Otevřete ESPark v Google Chrome nebo Microsoft Edge na počítači. Knihovnu i editor si můžete prohlížet, nahrávat ale nepůjde.</span></div>
 
 <!-- ================= KNIHOVNA ================= -->
 <section id="v-lib">
@@ -306,7 +306,8 @@ label{font-size:14px;color:var(--mute);display:grid;gap:4px}
   <div class="bar"><i id="fm-bar"></i></div>
   <div class="pct" id="fm-pct">Připraveno</div>
   <pre class="term" id="fm-log"></pre>
-  <div class="row"><button class="p" id="fm-go">Nahrát</button><button id="fm-close">Zavřít</button></div>
+  <div class="row"><button class="p" id="fm-go">Nahrát přes USB</button><button id="fm-ble">Poslat přes Bluetooth</button><button id="fm-close">Zavřít</button></div>
+  <p class="hint" id="fm-blehint" style="margin:0">Bluetooth pošle jen obsah, ne firmware. Poprvé (a po každé nové verzi ESParku) je potřeba nahrát kabelem.</p>
 </div></div>
 
 <!-- dialog obecny -->

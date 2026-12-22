@@ -200,7 +200,7 @@ $('sendf').onsubmit = async e => {
 
 /* ===================== Vestaveny firmware a obsah pro nej ===================== */
 const FW = window.OKA_FW;   // {version, parts:[{address, b64}]}
-const DATA_ADDR = 0x290000, DATA_MAX = 0x160000;
+const DATA_ADDR = 0x210000, DATA_MAX = 0x1E0000;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 let fwParts = null;
 const firmwareParts = () => fwParts || (fwParts = FW.parts.map(p => ({ address: p.address, data: b64(p.b64) })));
@@ -247,12 +247,14 @@ async function projectSize(project) { try { return (await buildImage(project)).l
 async function flashProject(project) {
   const fm = $('fm'), mac = () => chipMac;
   $('fm-t').textContent = 'Nahrát „' + project.name + '“';
-  $('fm-what').textContent = 'Připojte ESP32-C3 kabelem USB. ' + (SET.ssid ? '' : 'Tip: WiFi pro čas a teplotu nastavíte v záložce Nastavení desky.');
+  $('fm-what').textContent = 'Připojte ESP32-C3 kabelem USB, nebo obsah pošlete přes Bluetooth. ' + (SET.ssid ? '' : 'Tip: WiFi pro čas a teplotu nastavíte v záložce Nastavení desky.');
   $('fm-log').textContent = ''; logTarget = $('fm-log');
   const known = ls.get('fwOn', {});
   $('fm-only').checked = !!(chipMac && known[chipMac] === FW.version);
   $('fm-bar').style.width = '0'; $('fm-pct').textContent = 'Připraveno';
   $('fm-go').disabled = !hasSerial; $('fm-close').disabled = false; fm.hidden = false; $('fm-go').focus();
+  $('fm-ble').hidden = $('fm-blehint').hidden = false; $('fm-ble').disabled = !hasBle;
+  $('fm-ble').onclick = () => sendBle(project, p);
   const p = (x, t) => { $('fm-bar').style.width = x + '%'; $('fm-pct').textContent = t };
   $('fm-close').onclick = () => { fm.hidden = true; logTarget = null };
   $('fm-go').onclick = async () => {
@@ -277,15 +279,15 @@ async function flashProject(project) {
     } catch (e) { p(0, 'Nahrávání se nepovedlo'); log('Chyba: ' + (e.message || e), 'e') }
     busy = false; ui(); $('fm-go').disabled = false; $('fm-close').disabled = false; $('fm-go').textContent = 'Nahrát znovu';
   };
-  $('fm-go').textContent = 'Nahrát';
+  $('fm-go').textContent = 'Nahrát přes USB';
 }
 
 /* nahrani ulozeneho .bin programu */
 async function flashBin(item) {
   $('fm-t').textContent = 'Nahrát „' + item.name + '“';
   $('fm-what').textContent = `${item.parts.length} soubor(y), ${fmtSize(item.parts.reduce((a, x) => a + x.data.length, 0))}.` + (item.chip ? ' Pro ' + item.chip + '.' : '');
-  $('fm-onlyl').hidden = true; $('fm-log').textContent = ''; logTarget = $('fm-log');
-  $('fm-bar').style.width = '0'; $('fm-pct').textContent = 'Připraveno'; $('fm-go').textContent = 'Nahrát';
+  $('fm-onlyl').hidden = true; $('fm-ble').hidden = $('fm-blehint').hidden = true; $('fm-log').textContent = ''; logTarget = $('fm-log');
+  $('fm-bar').style.width = '0'; $('fm-pct').textContent = 'Připraveno'; $('fm-go').textContent = 'Nahrát přes USB';
   $('fm-go').disabled = !hasSerial; $('fm-close').disabled = false; $('fm').hidden = false;
   const p = (x, t) => { $('fm-bar').style.width = x + '%'; $('fm-pct').textContent = t };
   $('fm-close').onclick = () => { $('fm').hidden = true; $('fm-onlyl').hidden = false; logTarget = null };
@@ -300,4 +302,77 @@ async function flashBin(item) {
     } catch (e) { p(0, 'Nahrávání se nepovedlo'); log('Chyba: ' + (e.message || e), 'e') }
     busy = false; ui(); $('fm-go').disabled = false; $('fm-close').disabled = false;
   };
+}
+
+/* ===================== Bluetooth (Web Bluetooth) ===================== */
+const hasBle = !!navigator.bluetooth;
+const BLE = { svc: '7b1e0001-5e5a-4d8b-9c3a-2f6d0e5a7a01', cmd: '7b1e0002-5e5a-4d8b-9c3a-2f6d0e5a7a01', data: '7b1e0003-5e5a-4d8b-9c3a-2f6d0e5a7a01', info: '7b1e0004-5e5a-4d8b-9c3a-2f6d0e5a7a01' };
+const BLE_ERR = { 0xE1: 'špatný kód z displeje', 0xE2: 'obsah se do desky nevejde', 0xE3: 'deska nemohla smazat paměť', 0xE4: 'data mimo rozsah', 0xE5: 'zápis do paměti selhal', 0xE6: 'kontrolní součet nesedí, data se poškodila' };
+let bleDev = null;
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return t })();
+function crc32(d) { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = CRC_T[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0 }
+function le(...parts) { const out = []; for (const [v, n] of parts) for (let i = 0; i < n; i++) out.push((v >>> (8 * i)) & 255); return new Uint8Array(out) }
+
+async function sendBle(project, p) {
+  const btns = [$('fm-go'), $('fm-ble'), $('fm-close')];
+  btns.forEach(b => b.disabled = true);
+  let server = null;
+  try {
+    p(2, 'Připravuji obsah…');
+    const img = await buildImage(project);
+    log(`Obsah: ${fmtSize(img.length)}.`);
+    p(4, 'Vyberte desku ESPark v okně prohlížeče…');
+    bleDev = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE.svc] }, { namePrefix: 'ESPark' }], optionalServices: [BLE.svc] });
+    log('Připojuji ' + (bleDev.name || 'desku') + '…', 's');
+    server = await bleDev.gatt.connect();
+    const svc = await server.getPrimaryService(BLE.svc);
+    const [cmd, data, info] = await Promise.all([svc.getCharacteristic(BLE.cmd), svc.getCharacteristic(BLE.data), svc.getCharacteristic(BLE.info)]);
+    const inf = JSON.parse(new TextDecoder().decode(await info.readValue()));
+    log(`Deska ${inf.name}, firmware ${inf.fw}, místo ${fmtSize(inf.max)}.`);
+    if (img.length > inf.max) throw new Error(`obsah má ${fmtSize(img.length)}, do desky se vejde ${fmtSize(inf.max)}`);
+    let waiter = null;
+    cmd.addEventListener('characteristicvaluechanged', e => { const v = new Uint8Array(e.target.value.buffer); if (waiter) { const w = waiter; waiter = null; w(v) } });
+    await cmd.startNotifications();
+    const wait = ms => new Promise((res, rej) => { const t = setTimeout(() => { waiter = null; rej(new Error('deska neodpověděla')) }, ms); waiter = v => { clearTimeout(t); res(v) } });
+    p(6, 'Opište kód z displeje');
+    let ok = false;
+    for (let pokus = 0; pokus < 3 && !ok; pokus++) {
+      const inp = el('input', { type: 'text', inputmode: 'numeric', maxlength: 4, autocomplete: 'off', 'aria-label': 'Kód z displeje' });
+      if (!await ask(pokus ? 'Kód nesedí, zkuste znovu' : 'Kód z displeje', el('div', { style: 'display:grid;gap:10px' }, el('p', { style: 'margin:0' }, 'Na displeji desky je teď čtyřmístný kód. Opište ho sem.'), inp), 'Pokračovat')) throw new Error('zrušeno');
+      const kod = parseInt(inp.value, 10) || 0;
+      const odp = wait(60000);
+      await cmd.writeValueWithResponse(new Uint8Array([1, ...le([kod, 2], [img.length, 4])]));
+      const v = await odp;
+      if (v[0] === 0x10) ok = true;
+      else if (v[0] !== 0xE1) throw new Error(BLE_ERR[v[0]] || 'chyba ' + v[0]);
+    }
+    if (!ok) throw new Error('kód se nepodařilo ověřit');
+    const CH = 496, offs = [];
+    for (let o = CH; o < img.length; o += CH) offs.push(o);
+    offs.push(0);   // zacatek s hlavickou posilame posledni
+    const t0 = performance.now(); let sent = 0;
+    for (const o of offs) {
+      const kus = img.subarray(o, Math.min(img.length, o + CH)), buf = new Uint8Array(4 + kus.length);
+      buf.set(le([o, 4])); buf.set(kus, 4);
+      await data.writeValueWithResponse(buf);
+      sent += kus.length;
+      const pct = 8 + sent / img.length * 88, s = (performance.now() - t0) / 1000;
+      p(pct, `Posláno ${fmtSize(sent)} z ${fmtSize(img.length)}` + (s > 2 ? `, zbývá asi ${Math.ceil(s / sent * (img.length - sent))} s` : ''));
+    }
+    p(97, 'Deska kontroluje data…');
+    const odp = wait(30000);
+    await cmd.writeValueWithResponse(new Uint8Array([2, ...le([crc32(img), 4])]));
+    const v = await odp;
+    if (v[0] !== 0x11) throw new Error(BLE_ERR[v[0]] || 'chyba ' + v[0]);
+    const s = ((performance.now() - t0) / 1000).toFixed(1);
+    log(`Hotovo za ${s} s, deska se restartuje.`, 'o');
+    p(100, `Hotovo za ${s} s. Deska se restartovala a ukazuje „${project.name}“.`);
+  } catch (e) {
+    const msg = e.name === 'NotFoundError' ? 'výběr desky zrušen' : e.message || String(e);
+    p(0, 'Odeslání přes Bluetooth se nepovedlo'); log('Chyba: ' + msg, 'e');
+    if (/GATT|Bluetooth|service/i.test(msg)) log('Tip: deska musí mít ESPark firmware verze 1.1 nebo novější. Nahrajte ho jednou kabelem.', 's');
+    try { await server?.device.gatt.connected && bleDev.gatt.disconnect() } catch { }
+  }
+  btns.forEach(b => b.disabled = false); $('fm-go').disabled = !hasSerial; $('fm-ble').disabled = !hasBle;
+  try { if (bleDev?.gatt.connected) bleDev.gatt.disconnect() } catch { }
 }

@@ -60,7 +60,7 @@ $('lib-new').onclick = () => openInEditor(emptyProject());
 $('tolib').onclick = () => { const f = files.filter(f => f.on && f.data && !f.hex); addBinDialog({ name: f[0]?.name.replace(/\.bin$/i, ''), parts: f.map(x => ({ name: x.name, address: x.addr, boot: /bootloader/i.test(x.name), data: x.data })) }) };
 
 /* ===================== Start ===================== */
-if (!hasSerial) $('nows').hidden = false;
+if (!hasSerial) { $('nows').hidden = false; if (navigator.bluetooth) $('nows-t').textContent = 'Programy ale můžete do desky posílat přes Bluetooth, pokud v ní už ESPark firmware je (poprvé se nahrává kabelem z počítače).' }
 initSettings();
 renderFiles();
 renderLibrary();

@@ -2,6 +2,8 @@
 // Obrazovky, barvy, animace a nastaveni si cte z oddilu "spiffs" (adresa 0x290000),
 // kam je zapise webova aplikace ESPark. Neni potreba nic prekladat.
 //
+// Bluetooth: aplikace ESPark posle novy obsah bezdratove (kod pro potvrzeni ukaze displej).
+//
 // Tlacitko: kratky stisk = dalsi obrazovka (nebo vypnuti budiku), podrzet 1 s = budik zap/vyp
 
 #include "typy.h"
@@ -11,14 +13,16 @@
 #include <WiFiClientSecure.h>
 #include <time.h>
 #include <esp_partition.h>
+#include <esp_mac.h>
 #include <ArduinoJson.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_GC9A01A.h>
 #include <Fonts/FreeSansBold24pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSans9pt7b.h>
+#include <NimBLEDevice.h>
 
-#define FW_VERSION "1.0"
+#define FW_VERSION "1.1"
 #define MAX_SCREENS 12
 #define MAX_FRAMES 200
 
@@ -570,6 +574,138 @@ void obsluzWifi(unsigned long ted) {
   else if (chciBtc && ted > dalsiBtc && !budikZvoni) stahniBtc();
 }
 
+// ---------------- Bluetooth ----------------
+#define BLE_SLUZBA "7b1e0001-5e5a-4d8b-9c3a-2f6d0e5a7a01"
+#define BLE_PRIKAZ "7b1e0002-5e5a-4d8b-9c3a-2f6d0e5a7a01"
+#define BLE_DATA   "7b1e0003-5e5a-4d8b-9c3a-2f6d0e5a7a01"
+#define BLE_INFO   "7b1e0004-5e5a-4d8b-9c3a-2f6d0e5a7a01"
+
+enum { B_NIC, B_MAZU, B_PRIJIMAM, B_KONTROLA };
+NimBLECharacteristic* blePrikaz = nullptr;
+volatile bool bleKlient = false, bleOvereno = false;
+volatile int bleStav = B_NIC, blePozadavek = 0;   // 1 = zacit, 2 = potvrdit
+volatile uint32_t bleVelikost = 0, blePrijato = 0, bleCrc = 0;
+uint16_t bleKod = 0;
+char bleJmeno[16];
+
+uint32_t crc32Pridej(uint32_t crc, const uint8_t* d, size_t n) {
+  crc = ~crc;
+  while (n--) { crc ^= *d++; for (int k = 0; k < 8; k++) crc = (crc >> 1) ^ (0xEDB88320 & (0 - (crc & 1))); }
+  return ~crc;
+}
+void bleOdpoved(uint8_t kod, uint32_t hodnota = 0) {
+  if (!blePrikaz) return;
+  uint8_t o[5] = { kod, (uint8_t)hodnota, (uint8_t)(hodnota >> 8), (uint8_t)(hodnota >> 16), (uint8_t)(hodnota >> 24) };
+  blePrikaz->setValue(o, 5); blePrikaz->notify();
+}
+uint32_t le32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
+
+class BleServer : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer* s, NimBLEConnInfo& i) override { bleKlient = true; bleOvereno = false; bleKod = 1000 + esp_random() % 9000; }
+  void onDisconnect(NimBLEServer* s, NimBLEConnInfo& i, int r) override {
+    bleKlient = false; bleOvereno = false;
+    if (bleStav != B_NIC) ESP.restart();   // prenos se prerusil, zacneme znovu s tim, co v pameti je
+    NimBLEDevice::startAdvertising();
+  }
+} bleServerCb;
+
+class BlePrikazCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* ch, NimBLEConnInfo& i) override {
+    NimBLEAttValue v = ch->getValue(); const uint8_t* d = v.data(); size_t n = v.size();
+    if (n >= 7 && d[0] == 1) {                        // zacit: [1][kod u16][velikost u32]
+      uint16_t kod = d[1] | (d[2] << 8); uint32_t vel = le32(d + 3);
+      if (kod != bleKod) { bleOdpoved(0xE1); return; }
+      if (!datOddil || vel < 12 || vel > datOddil->size) { bleOdpoved(0xE2, datOddil ? datOddil->size : 0); return; }
+      bleOvereno = true; bleVelikost = vel; blePrijato = 0; blePozadavek = 1;
+    } else if (n >= 5 && d[0] == 2 && bleOvereno) {   // potvrdit: [2][crc32]
+      bleCrc = le32(d + 1); blePozadavek = 2;
+    } else if (n >= 1 && d[0] == 3) {                 // zrusit
+      if (bleStav != B_NIC) ESP.restart();
+    }
+  }
+} blePrikazCb;
+
+class BleDataCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* ch, NimBLEConnInfo& i) override {
+    if (bleStav != B_PRIJIMAM || !bleOvereno) return;
+    NimBLEAttValue v = ch->getValue(); const uint8_t* d = v.data(); size_t n = v.size();
+    if (n < 5) return;
+    uint32_t off = le32(d);
+    if (off + n - 4 > bleVelikost) { bleOdpoved(0xE4); return; }
+    if (esp_partition_write(datOddil, off, d + 4, n - 4) != ESP_OK) { bleOdpoved(0xE5); return; }
+    blePrijato += n - 4;
+  }
+} bleDataCb;
+
+void bleStart() {
+  uint8_t mac[6]; esp_read_mac(mac, ESP_MAC_BT);
+  snprintf(bleJmeno, sizeof(bleJmeno), "ESPark-%02X%02X", mac[4], mac[5]);
+  NimBLEDevice::init(bleJmeno);
+  NimBLEDevice::setMTU(517);
+  NimBLEServer* srv = NimBLEDevice::createServer();
+  srv->setCallbacks(&bleServerCb);
+  NimBLEService* sl = srv->createService(BLE_SLUZBA);
+  blePrikaz = sl->createCharacteristic(BLE_PRIKAZ, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::NOTIFY);
+  blePrikaz->setCallbacks(&blePrikazCb);
+  NimBLECharacteristic* data = sl->createCharacteristic(BLE_DATA, NIMBLE_PROPERTY::WRITE, 512);
+  data->setCallbacks(&bleDataCb);
+  NimBLECharacteristic* info = sl->createCharacteristic(BLE_INFO, NIMBLE_PROPERTY::READ);
+  char t[96]; snprintf(t, sizeof(t), "{\"fw\":\"%s\",\"max\":%lu,\"name\":\"%s\"}", FW_VERSION, (unsigned long)(datOddil ? datOddil->size : 0), bleJmeno);
+  info->setValue(t);
+  sl->start();
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  adv->addServiceUUID(BLE_SLUZBA);
+  adv->enableScanResponse(true);
+  adv->setName(bleJmeno);
+  adv->start();
+  Serial.printf("Bluetooth: %s\n", bleJmeno);
+}
+
+// obsluha v hlavni smycce; vraci true, kdyz se kresli obrazovka Bluetooth
+bool bleObsluha() {
+  if (blePozadavek == 1) {
+    blePozadavek = 0; bleStav = B_MAZU;
+    c->fillScreen(CERNA); textNaStred("Bluetooth", 90, &FreeSansBold12pt7b, 0x07FF); textNaStred("pripravuji pamet", 130, &FreeSans9pt7b, BILA);
+    tft->drawRGBBitmap(0, 0, c->getBuffer(), 240, 240);
+    uint32_t vel = (bleVelikost + 4095) & ~4095UL;
+    if (esp_partition_erase_range(datOddil, 0, min(vel, (uint32_t)datOddil->size)) == ESP_OK) { bleStav = B_PRIJIMAM; bleOdpoved(0x10); }
+    else { bleStav = B_NIC; bleOdpoved(0xE3); }
+  }
+  if (blePozadavek == 2) {
+    blePozadavek = 0; bleStav = B_KONTROLA;
+    static uint8_t buf[1024]; uint32_t crc = 0;
+    for (uint32_t o = 0; o < bleVelikost; o += sizeof(buf)) {
+      uint32_t k = min((uint32_t)sizeof(buf), bleVelikost - o);
+      esp_partition_read(datOddil, o, buf, k); crc = crc32Pridej(crc, buf, k);
+    }
+    if (crc == bleCrc) {
+      bleOdpoved(0x11);
+      c->fillScreen(CERNA); textNaStred("Hotovo", 105, &FreeSansBold12pt7b, 0x2F2D); textNaStred("restartuji", 140, &FreeSans9pt7b, BILA);
+      tft->drawRGBBitmap(0, 0, c->getBuffer(), 240, 240);
+      delay(800); ESP.restart();
+    } else { bleOdpoved(0xE6, crc); bleStav = B_PRIJIMAM; }
+  }
+  if (bleStav == B_PRIJIMAM || bleStav == B_KONTROLA) {
+    c->fillScreen(CERNA);
+    textNaStred("Bluetooth", 80, &FreeSansBold12pt7b, 0x07FF);
+    int pct = bleVelikost ? (int)((uint64_t)blePrijato * 100 / bleVelikost) : 0;
+    char t[24]; snprintf(t, sizeof(t), "%d %%", min(pct, 100));
+    textNaStred(t, 122, &FreeSansBold24pt7b, BILA);
+    c->drawRoundRect(50, 160, 140, 16, 8, SEDA);
+    c->fillRoundRect(54, 164, max(8, min(132, pct * 132 / 100)), 8, 4, 0x07FF);
+    return true;
+  }
+  if (bleKlient && !bleOvereno) {
+    c->fillScreen(CERNA);
+    textNaStred("Bluetooth", 70, &FreeSansBold12pt7b, 0x07FF);
+    textNaStred("kod pro aplikaci", 100, &FreeSans9pt7b, BILA);
+    char t[8]; snprintf(t, sizeof(t), "%u", bleKod);
+    textNaStred(t, 145, &FreeSansBold24pt7b, 0xFFE0);
+    return true;
+  }
+  return false;
+}
+
 // ---------------- start ----------------
 void setup() {
   Serial.begin(115200);
@@ -599,6 +735,8 @@ void setup() {
     WiFi.setTxPower(WIFI_POWER_8_5dBm);
   }
   dalsiPrepnuti = millis() + S.autoSek * 1000UL;
+  bleStart();
+  Serial.printf("Volna pamet: %u B\n", ESP.getFreeHeap());
 }
 
 void loop() {
@@ -610,7 +748,8 @@ void loop() {
 
   const Obrazovka& b = obr[aktualni];
   c->fillScreen(b.pozadi);
-  if (budikZvoni)            kresliBudik(ted);
+  if (bleObsluha())          { }
+  else if (budikZvoni)       kresliBudik(ted);
   else if (ted < zpravaDo)   textNaStred(zprava, 120, &FreeSansBold12pt7b, 0xFFE0);
   else switch (b.typ) {
     case T_OCI:     kresliOci(b, ted); break;
