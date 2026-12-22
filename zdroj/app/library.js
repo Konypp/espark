@@ -15,7 +15,8 @@ async function renderLibrary() {
     const pr = presetProject(p);
     pre.append(card(p.name, p.desc, p.tags, previewCanvas(pr), [
       el('button', { class: 'p', onclick: () => flashProject(pr) }, 'Nahrát'),
-      el('button', { onclick: () => openInEditor(pr) }, 'Upravit')]));
+      el('button', { onclick: () => openInEditor(pr) }, 'Upravit'),
+      el('button', { onclick: () => exportDialog(pr) }, 'Export')]));
   }
   const my = $('lib-my'); my.textContent = '';
   const projects = (await db.all('projects')).sort((a, b) => (b.saved || 0) - (a.saved || 0));
@@ -23,6 +24,7 @@ async function renderLibrary() {
   for (const p of projects) my.append(card(p.name, `${p.screens.length} obrazovk${p.screens.length === 1 ? 'a' : p.screens.length < 5 ? 'y' : 'y'} · uloženo ${new Date(p.saved).toLocaleString('cs-CZ', { dateStyle: 'short', timeStyle: 'short' })}`, [...new Set(p.screens.map(s => TYPES[s.type]))], previewCanvas(p), [
     el('button', { class: 'p', onclick: () => flashProject(p) }, 'Nahrát'),
     el('button', { onclick: () => openInEditor(p) }, 'Upravit'),
+    el('button', { onclick: () => exportDialog(p) }, 'Export'),
     el('button', { class: 'd', 'aria-label': 'Smazat ' + p.name, onclick: async () => { if (await ask('Smazat výtvor?', `„${p.name}“ zmizí z knihovny.`, 'Smazat')) { await db.del('projects', p.id); renderLibrary() } } }, '×')]));
   const bins = $('lib-bin'); bins.textContent = '';
   const list = await db.all('bins');
@@ -34,6 +36,56 @@ async function renderLibrary() {
       el('button', { class: 'd', 'aria-label': 'Smazat ' + b.name, onclick: async () => { if (await ask('Smazat program?', `„${b.name}“ zmizí z knihovny.`, 'Smazat')) { await db.del('bins', b.id); renderLibrary() } } }, '×')]));
   }
 }
+/* ===================== Export a import vytvoru ===================== */
+const safeName = s => (bezDiakritiky(s).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'vytvor').slice(0, 40);
+function download(name, data, type) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = el('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function projectFile(p) {
+  const s = await serialize(p);
+  return JSON.stringify({ espark: 1, name: s.name, auto: s.auto, screens: s.screens.map(x => { const o = Object.assign({}, x); delete o.id; return o }) });
+}
+/* jeden .bin od adresy 0x0: bootloader, oddily, firmware a obsah */
+async function mergedBin(p) {
+  const img = await buildImage(p), parts = firmwareParts().concat([{ address: DATA_ADDR, data: img }]);
+  const end = Math.max(...parts.map(x => x.address + x.data.length)), out = new Uint8Array(end).fill(0xff);
+  for (const x of parts) out.set(x.data, x.address);
+  return out;
+}
+async function exportDialog(p) {
+  const st = el('p', { class: 'hint', style: 'margin:0' });
+  const go = async (fn, msg) => { st.textContent = 'Připravuji…'; try { await fn(); st.textContent = msg } catch (e) { st.textContent = 'Nepovedlo se: ' + (e.message || e) } };
+  const body = el('div', { style: 'display:grid;gap:12px' },
+    el('div', { class: 'panel z', style: 'display:grid;gap:8px;padding:14px' }, el('h3', {}, 'Soubor výtvoru (.espark)'),
+      el('p', { style: 'margin:0;font-size:14px' }, 'Pro sdílení nebo přenos do jiného počítače či mobilu. Otevřete ho v ESParku tlačítkem Načíst ze souboru a dál ho upravujete.'),
+      el('button', { onclick: () => go(async () => download(safeName(p.name) + '.espark', await projectFile(p), 'application/json'), 'Soubor je stažený.') }, 'Stáhnout .espark')),
+    el('div', { class: 'panel z', style: 'display:grid;gap:8px;padding:14px' }, el('h3', {}, 'Hotový .bin pro desku'),
+      el('p', { style: 'margin:0;font-size:14px' }, 'Firmware i obsah v jednom souboru pro ESP32-C3. Nahraje se na adresu 0x0 jakýmkoli nástrojem (esptool, ESP Web Tools) i bez ESParku. Upravovat už nejde.'),
+      el('button', { onclick: () => go(async () => download(safeName(p.name) + '-esp32c3.bin', await mergedBin(p), 'application/octet-stream'), 'Soubor je stažený. Nahrajte ho na adresu 0x0.') }, 'Stáhnout .bin')),
+    el('button', { class: 's', onclick: () => go(async () => { const t = await projectFile(p); await navigator.clipboard.writeText(t) }, 'Zkopírováno do schránky.') }, 'Kopírovat jako text'),
+    st);
+  await ask('Export „' + p.name + '“', body, 'Zavřít', '');
+}
+async function importFiles(list, toEditor) {
+  let n = 0, last = null;
+  for (const f of list) {
+    try {
+      const p = JSON.parse(await f.text());
+      if (!Array.isArray(p.screens)) throw 0;
+      const proj = { id: 'u-' + uid(), name: String(p.name || f.name.replace(/\.\w+$/, '')).slice(0, 40), auto: p.auto, saved: Date.now(),
+        screens: p.screens.filter(s => DEF[s.type]).map(s => Object.assign({ id: uid() }, clone(DEF[s.type]), s, s.type === 'anim' ? { frames: (s.frames || []).filter(x => typeof x.src === 'string' && x.src.startsWith('data:image/')).map(x => ({ src: x.src, ms: Math.max(20, +x.ms || 100) })) } : {})) };
+      if (!proj.screens.length) throw 0;
+      last = proj; n++;
+      if (!toEditor) await db.put('projects', proj);
+    } catch { await ask('Soubor nejde načíst', `„${f.name}“ není výtvor z ESParku.`, 'OK', '') }
+  }
+  if (toEditor && last) openInEditor(last);
+  else if (n) { await renderLibrary(); show('lib') }
+}
+$('lib-import').onchange = e => { importFiles([...e.target.files], false); e.target.value = '' };
+
 /* dialog pro pridani vlastniho .bin */
 async function addBinDialog(prefill) {
   const name = el('input', { type: 'text', value: prefill?.name || '', placeholder: 'Např. Meteostanice' });

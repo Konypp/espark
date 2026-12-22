@@ -159,7 +159,7 @@ label{font-size:14px;color:var(--mute);display:grid;gap:4px}
 <section id="v-lib">
   <div class="sec"><div><h2>Knihovna programů</h2><p class="lead">Vyberte program a klikněte na Nahrát. Hotové programy jsou pro ESP32-C3 s kulatým displejem GC9A01A 240×240. Každý jde otevřít v editoru a upravit.</p></div></div>
   <div class="lib" id="lib-pre"></div>
-  <div class="sec"><div><h2>Moje výtvory</h2><p class="lead">Co si uložíte v editoru. Uloženo jen v tomto prohlížeči.</p></div><button id="lib-new">Nový prázdný</button></div>
+  <div class="sec"><div><h2>Moje výtvory</h2><p class="lead">Co si uložíte v editoru. Uloženo jen v tomto prohlížeči.</p></div><div class="row"><span class="pick"><button tabindex="-1">Načíst ze souboru…</button><input type="file" id="lib-import" multiple accept=".espark,.json,.txt" aria-label="Načíst výtvor ze souboru"></span><button id="lib-new">Nový prázdný</button></div></div>
   <div class="lib" id="lib-my"></div>
   <div class="sec"><div><h2>Vlastní programy (.bin)</h2><p class="lead">Sem si uložte jakýkoli přeložený program z Arduino IDE (Sketch → Export Compiled Binary), i pro jiné desky. Pak ho nahrajete jedním klikem.</p></div><button id="lib-addbin">Přidat program…</button></div>
   <div class="lib" id="lib-bin"></div>
@@ -171,8 +171,8 @@ label{font-size:14px;color:var(--mute);display:grid;gap:4px}
     <div style="flex:1;min-width:220px"><label>Název výtvoru<input type="text" id="ed-name" maxlength="40"></label></div>
     <div class="row">
       <button id="ed-save">Uložit do knihovny</button>
-      <button id="ed-export">Kopírovat jako text</button>
-      <span class="pick"><button tabindex="-1">Načíst ze souboru…</button><input type="file" id="ed-import" accept=".json,.txt" aria-label="Načíst ze souboru"></span>
+      <button id="ed-export">Exportovat…</button>
+      <span class="pick"><button tabindex="-1">Načíst ze souboru…</button><input type="file" id="ed-import" accept=".espark,.json,.txt" aria-label="Načíst ze souboru"></span>
       <button class="p" id="ed-flash">Nahrát do ESP</button>
     </div>
   </div>

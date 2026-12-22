@@ -131,13 +131,6 @@ $('ed-name').oninput = e => { proj.name = e.target.value || 'Bez názvu'; dirty 
 $('ed-add').onclick = () => { const t = $('ed-addtype').value, s = Object.assign({ id: uid(), type: t }, clone(DEF[t])); if (t === 'anim') s.frames = [blankFrame(100)]; proj.screens.push(s); sel = proj.screens.length - 1; edChanged(); edRenderStage() };
 $('ed-save').onclick = async () => { await db.put('projects', await serialize(proj)); dirty = false; await renderLibrary(); $('ed-save').textContent = 'Uloženo ✓'; setTimeout(() => $('ed-save').textContent = 'Uložit do knihovny', 1500) };
 $('ed-flash').onclick = async () => flashProject(await serialize(proj));
-$('ed-export').onclick = async () => {
-  const txt = JSON.stringify(await serialize(proj));
-  try { await navigator.clipboard.writeText(txt); $('ed-export').textContent = 'Zkopírováno ✓' } catch { const t = el('textarea', { readonly: true, style: 'height:200px' }); t.value = txt; ask('Zkopírujte text', t, 'Hotovo', ''); t.select() }
-  setTimeout(() => $('ed-export').textContent = 'Kopírovat jako text', 1500);
-};
-$('ed-import').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const p = JSON.parse(await f.text()); if (!Array.isArray(p.screens)) throw 0; p.id = 'u-' + uid(); openInEditor(p) } catch { ask('Soubor nejde načíst', 'Není to uložený výtvor z této aplikace.', 'OK', '') }
-};
+$('ed-export').onclick = async () => exportDialog(await serialize(proj));
+$('ed-import').onchange = e => { importFiles([...e.target.files].slice(0, 1), true); e.target.value = '' };
 addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = '' } });

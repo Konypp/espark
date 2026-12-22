@@ -19,6 +19,7 @@ Název a heslo WiFi se ukládají jen ve vašem prohlížeči a do desky. V tomt
 - **Knihovna:** 13 hotových programů s živým náhledem (oči, hodiny, teploměr, cena bitcoinu, vzkaz, animace).
 - **Editor bez kódu:** skládání obrazovek a kreslení animací, i z obrázku nebo GIFu.
 - **Ruční nahrání:** vlastní soubory `.bin` a `.hex` na zvolené adresy.
+- **Export:** výtvor jako soubor `.espark` (sdílení, přenos mezi zařízeními, Načíst ze souboru) nebo jako hotový `.bin` pro desku na adresu 0x0.
 - **Bluetooth:** bezdrátové posílání obrazovek a nastavení do desky (firmware 1.1 a novější).
 - **Sériový monitor:** čtení výstupu desky a odesílání textu.
 
