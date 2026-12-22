@@ -26,6 +26,7 @@ const DEF = {
   weather: { bg: '#000000', accent: '#00ffff', label: 'Venku' },
   text: { bg: '#000000', blink: false, lines: [{ t: 'Ahoj!', s: 3, c: '#ffff00' }, { t: '{cas}', s: 2, c: '#ffffff' }] },
   anim: { bg: '#000000', frames: [] },
+  btc: { bg: '#000000', color: '#ffffff', accent: '#f7931a', up: '#2ee66b', down: '#ff4d4d', currency: 'usd', chart: true, label: 'Bitcoin' },
 };
 const full = s => Object.assign({}, DEF[s.type] || {}, s);
 
@@ -50,7 +51,7 @@ class Player {
     }
     const s = full(list[this.o.only ?? this.idx] || { type: 'text', lines: [{ t: 'zadna obrazovka', s: 1, c: '#888888' }] });
     g.fillStyle = q(s.bg); g.fillRect(0, 0, 240, 240);
-    const f = { eyes: this.eyes, clock: this.clock, analog: this.analog, weather: this.weather, text: this.text, anim: this.anim }[s.type];
+    const f = { btc: this.btc, eyes: this.eyes, clock: this.clock, analog: this.analog, weather: this.weather, text: this.text, anim: this.anim }[s.type];
     if (f) f.call(this, s, t, S);
   }
   /* --- primitiva jako Adafruit GFX --- */
@@ -156,12 +157,28 @@ class Player {
     g.lineWidth = 1; g.strokeStyle = q(SEDA); g.beginPath(); g.roundRect(50.5, 160.5, 139, 15, 8); g.stroke();
     this.rrect(54, 164, Math.max(8, Math.min(132, Math.trunc((tp + 15) / 55 * 132))), 8, 4, c);
   }
+  /* --- bitcoin --- */
+  btc(b) {
+    const k = btcData(b.currency), g = this.g;
+    this.txt(b.label, 52, 2, b.accent);
+    const t = fmtCena(k.cena, b.currency);
+    g.font = FONT[3]; const m = g.measureText(t), velke = m.actualBoundingBoxLeft + m.actualBoundingBoxRight <= 200;
+    this.txt(t, velke ? 100 : 98, velke ? 3 : 2, b.color);
+    const smer = k.zmena >= 0 ? b.up : b.down;
+    this.txt(`${{ usd: 'USD', czk: 'Kc', eur: 'EUR' }[b.currency]}  ${k.zmena >= 0 ? '+' : ''}${k.zmena.toFixed(2)} %`, 138, 1, smer);
+    if (b.chart && k.graf.length > 1) {
+      const lo = Math.min(...k.graf), hi = Math.max(lo + 1, ...k.graf), n = k.graf.length;
+      g.strokeStyle = q(smer); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+      k.graf.forEach((v, i) => { const x = 48 + i * 144 / (n - 1), y = 156 + 38 - (v - lo) / (hi - lo) * 38; i ? g.lineTo(x, y + .5) : g.moveTo(x, y + .5) });
+      g.stroke(); this.txt('24 h', 208, 1, SEDA);
+    }
+  }
   /* --- text --- */
   dosad(s) {
     const d = this.now();
     return String(s).replace(/\{cas\}/g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`)
       .replace(/\{datum\}/g, `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`)
-      .replace(/\{den\}/g, DNY[d.getDay()]).replace(/\{teplota\}/g, `${Math.round(this.o.temp ?? 12)} C`);
+      .replace(/\{den\}/g, DNY[d.getDay()]).replace(/\{btc\}/g, () => { const k = btcData('usd'); return fmtCena(k.cena, 'usd') }).replace(/\{teplota\}/g, `${Math.round(this.o.temp ?? 12)} C`);
   }
   text(b, t) {
     if (b.blink && Math.floor(t / 600) % 2) return;
@@ -179,6 +196,27 @@ class Player {
     if (t >= this.nextFrame) { this.nextFrame = t + (F[this.frame].ms || 100); this.frame = (this.frame + 1) % F.length }
   }
 }
+/* cena bitcoinu pro nahled: zkusi CoinGecko, jinak ukazkova data */
+const btcCache = {};
+function btcData(mena = 'usd') {
+  let k = btcCache[mena];
+  if (!k) {
+    const base = { usd: 98000, czk: 2150000, eur: 91000 }[mena] || 98000, graf = [];
+    let v = base * .985; for (let i = 0; i < 48; i++) { v *= 1 + Math.sin(i * 1.7) * .002 + .0004; graf.push(v) }
+    k = btcCache[mena] = { cena: graf[47], zmena: (graf[47] - graf[0]) / graf[0] * 100, graf, ukazka: true, t: 0 };
+  }
+  if (Date.now() - k.t > 300000) {
+    k.t = Date.now();
+    fetch(`https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=${mena}&days=1`).then(r => r.ok ? r.json() : null).then(j => {
+      const p = j?.prices; if (!p || p.length < 2) return;
+      const n = p.length, graf = Array.from({ length: 48 }, (_, i) => p[Math.round(i * (n - 1) / 47)][1]);
+      Object.assign(k, { cena: p[n - 1][1], zmena: (p[n - 1][1] - p[0][1]) / p[0][1] * 100, graf, ukazka: false });
+    }).catch(() => { });
+  }
+  return k;
+}
+function fmtCena(v, mena) { const t = Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' '); return mena === 'usd' ? '$' + t : t }
+
 /* snimky animace drzime jako dataURL (PNG); obrazky si pamatujeme */
 const imgCache = new Map();
 function frameImg(f) {

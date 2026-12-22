@@ -228,7 +228,7 @@ async function buildImage(project) {
     const s = full(s0), o = clone(Object.assign({}, s, { frames: undefined }));
     delete o.id;
     if (s.type === 'text') o.lines = (s.lines || []).map(r => ({ t: bezDiakritiky(r.t), s: r.s, c: r.c }));
-    if (s.type === 'weather') o.label = bezDiakritiky(s.label);
+    if (s.type === 'weather' || s.type === 'btc') o.label = bezDiakritiky(s.label);
     if (s.type === 'anim') {
       o.frames = [];
       for (const f of s.frames || []) { const b = encodeFrame(await frameCanvas(f)); o.frames.push({ o: off, n: b.length, ms: f.ms || 100 }); bins.push(b); off += b.length }

@@ -42,7 +42,7 @@ function ask(title, body, okText = 'OK', noText = 'Zrušit') {
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('dlg').hidden) $('dlg-no').click(); else if (!$('fm').hidden && !$('fm-close').disabled) $('fm-close').click() } });
 
 /* --- nastaveni desky --- */
-const CITIES = [['Praha', 50.08, 14.43], ['Brno', 49.2, 16.61], ['Ostrava', 49.83, 18.29], ['Plzeň', 49.75, 13.38], ['Liberec', 50.77, 15.06], ['Olomouc', 49.59, 17.25], ['České Budějovice', 48.97, 14.47], ['Hradec Králové', 50.21, 15.83], ['Ústí nad Labem', 50.66, 14.03], ['Pardubice', 50.04, 15.78], ['Zlín', 49.22, 17.67], ['Jihlava', 49.4, 15.59], ['Karlovy Vary', 50.23, 12.87], ['Bratislava', 48.15, 17.11]];
+const CITIES = [['Praha', 50.08, 14.43], ['Brno', 49.2, 16.61], ['Ostrava', 49.83, 18.29], ['Havířov', 49.78, 18.43], ['Plzeň', 49.75, 13.38], ['Liberec', 50.77, 15.06], ['Olomouc', 49.59, 17.25], ['České Budějovice', 48.97, 14.47], ['Hradec Králové', 50.21, 15.83], ['Ústí nad Labem', 50.66, 14.03], ['Pardubice', 50.04, 15.78], ['Zlín', 49.22, 17.67], ['Jihlava', 49.4, 15.59], ['Karlovy Vary', 50.23, 12.87], ['Bratislava', 48.15, 17.11]];
 const PINS = [['sck', 'SCL / SCK', 6], ['mosi', 'SDA / MOSI', 7], ['dc', 'DC', 5], ['cs', 'CS', 10], ['rst', 'RST', 4], ['bl', 'BL (podsvícení)', -1], ['buzzer', 'Bzučák', 3], ['button', 'Tlačítko', 9]];
 const DEF_SET = { ssid: '', pass: '', lat: 50.08, lon: 14.43, auto: 0, alarm: { on: true, h: 7, m: 0 }, night: { on: true, from: 22, to: 6 }, rotation: 0, spiHz: 40000000, pins: Object.fromEntries(PINS.map(p => [p[0], p[2]])), tz: 'CET-1CEST,M3.5.0,M10.5.0/3' };
 let SET = Object.assign(clone(DEF_SET), ls.get('settings', {}));

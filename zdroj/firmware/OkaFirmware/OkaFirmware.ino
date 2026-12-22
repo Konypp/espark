@@ -8,6 +8,7 @@
 #include <SPI.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <time.h>
 #include <esp_partition.h>
 #include <ArduinoJson.h>
@@ -58,6 +59,14 @@ bool mamObsah = false;
 Adafruit_GC9A01A* tft = nullptr;
 GFXcanvas16* c = nullptr;
 
+// bitcoin (CoinGecko, bez klice)
+int btcMena = -1;
+bool chciBtc = false, mamBtc = false;
+float btcCena = 0, btcZmena = 0, btcGraf[48];
+int btcBodu = 0;
+unsigned long dalsiBtc = 0;
+const char* MENY[] = { "usd", "czk", "eur" };
+
 // ---------------- nacteni obsahu ----------------
 static const char VYCHOZI[] PROGMEM = R"({"settings":{},"screens":[{"type":"eyes"},{"type":"clock"}]})";
 
@@ -96,6 +105,18 @@ void nactiObrazovku(JsonObject o, Obrazovka& b) {
     b.typ = T_TEPLOTA;
     b.barva2 = barva565(o["accent"] | "#00ffff", 0x07FF);
     strlcpy(b.nadpis, o["label"] | "Venku", sizeof(b.nadpis));
+  } else if (!strcmp(t, "btc")) {
+    b.typ = T_BTC;
+    b.barva = barva565(o["color"] | "#ffffff", BILA);
+    b.barva2 = barva565(o["accent"] | "#f7931a", 0xFC83);
+    b.nahoru = barva565(o["up"] | "#2ee66b", 0x2F2D);
+    b.dolu = barva565(o["down"] | "#ff4d4d", 0xFA69);
+    const char* m = o["currency"] | "usd";
+    b.mena = !strcmp(m, "czk") ? 1 : !strcmp(m, "eur") ? 2 : 0;
+    b.graf = o["chart"] | true;
+    strlcpy(b.nadpis, o["label"] | "Bitcoin", sizeof(b.nadpis));
+    if (btcMena < 0) btcMena = b.mena;
+    chciBtc = true;
   } else if (!strcmp(t, "text")) {
     b.typ = T_TEXT;
     b.blikat = o["blink"] | false;
@@ -360,6 +381,79 @@ void stahniTeplotu() {
   dalsiTeplota = millis() + (ok ? 15UL * 60000UL : 60000UL);
 }
 
+// ---------------- bitcoin ----------------
+void stahniBtc() {
+  int m = btcMena < 0 ? 0 : btcMena;
+  char adresa[140];
+  snprintf(adresa, sizeof(adresa), "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=%s&days=1", MENY[m]);
+  WiFiClientSecure klient; klient.setInsecure();
+  HTTPClient http; http.useHTTP10(true); http.setConnectTimeout(5000); http.setTimeout(8000);
+  bool ok = false;
+  if (http.begin(klient, adresa)) {
+    int kod = http.GET();
+    if (kod == 200) {
+      JsonDocument filtr; filtr["prices"] = true;
+      JsonDocument doc;
+      if (!deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filtr))) {
+        JsonArray p = doc["prices"];
+        int n = p.size();
+        if (n >= 2) {
+          float prvni = p[0][1], posledni = p[n - 1][1];
+          btcCena = posledni; btcZmena = (posledni - prvni) / prvni * 100;
+          btcBodu = min(48, n);
+          for (int i = 0; i < btcBodu; i++) btcGraf[i] = p[(long)i * (n - 1) / (btcBodu - 1)][1];
+          mamBtc = ok = true;
+        }
+      }
+    }
+    Serial.printf("BTC: HTTP %d, %s\n", kod, ok ? "ok" : "chyba");
+    http.end();
+  }
+  dalsiBtc = millis() + (ok ? 5UL * 60000UL : 90000UL);
+}
+
+void formatCena(float v, int mena, char* ven, size_t max) {
+  long cela = lround(v);
+  char cisla[16]; snprintf(cisla, sizeof(cisla), "%ld", cela);
+  int n = strlen(cisla), j = 0;
+  char t[24];
+  for (int i = 0; i < n; i++) { if (i && (n - i) % 3 == 0) t[j++] = ' '; t[j++] = cisla[i]; }
+  t[j] = 0;
+  if (mena == 0) snprintf(ven, max, "$%s", t); else strlcpy(ven, t, max);
+}
+
+void kresliBtc(const Obrazovka& b) {
+  chciBtc = true;
+  textNaStred(b.nadpis, 52, &FreeSansBold12pt7b, b.barva2);
+  if (!mamBtc) {
+    textNaStred("--", 112, &FreeSansBold24pt7b, SEDA);
+    textNaStred(S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "zjistuji cenu" : "hledam WiFi", 160, &FreeSans9pt7b, BILA);
+    return;
+  }
+  char text[28];
+  formatCena(btcCena, btcMena, text, sizeof(text));
+  int16_t x1, y1; uint16_t w, h;
+  c->setFont(&FreeSansBold24pt7b); c->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+  bool velke = w <= 200;
+  textNaStred(text, velke ? 100 : 98, velke ? &FreeSansBold24pt7b : &FreeSansBold12pt7b, b.barva);
+  const char* jednotka[] = { "USD", "Kc", "EUR" };
+  uint16_t smer = btcZmena >= 0 ? b.nahoru : b.dolu;
+  snprintf(text, sizeof(text), "%s  %s%.2f %%", jednotka[btcMena < 0 ? 0 : btcMena], btcZmena >= 0 ? "+" : "", btcZmena);
+  textNaStred(text, 138, &FreeSans9pt7b, smer);
+  if (b.graf && btcBodu > 1) {
+    float lo = btcGraf[0], hi = btcGraf[0];
+    for (int i = 1; i < btcBodu; i++) { lo = min(lo, btcGraf[i]); hi = max(hi, btcGraf[i]); }
+    if (hi - lo < 1) hi = lo + 1;
+    int x0 = 48, sirka = 144, yh = 156, vys = 38, px = 0, py = 0;
+    for (int i = 0; i < btcBodu; i++) {
+      int x = x0 + (long)i * sirka / (btcBodu - 1), y = yh + vys - (int)((btcGraf[i] - lo) / (hi - lo) * vys);
+      if (i) { c->drawLine(px, py, x, y, smer); c->drawLine(px, py + 1, x, y + 1, smer); }
+      px = x; py = y;
+    }
+    textNaStred("24 h", 208, &FreeSans9pt7b, SEDA);
+  }
+}
+
 // ---------------- text ----------------
 void dosad(const char* vzor, char* ven, size_t max) {
   struct tm t; bool cas = zjistiCas(t);
@@ -369,6 +463,7 @@ void dosad(const char* vzor, char* ven, size_t max) {
     if (!strncmp(p, "{cas}", 5)) { skok = 5; if (cas) snprintf(tmp, sizeof(tmp), "%d:%02d", t.tm_hour, t.tm_min); else strcpy(tmp, "--:--"); }
     else if (!strncmp(p, "{datum}", 7)) { skok = 7; if (cas) snprintf(tmp, sizeof(tmp), "%d. %d. %d", t.tm_mday, t.tm_mon + 1, t.tm_year + 1900); }
     else if (!strncmp(p, "{den}", 5)) { skok = 5; if (cas) strcpy(tmp, DNY[t.tm_wday]); }
+    else if (!strncmp(p, "{btc}", 5)) { skok = 5; chciBtc = true; if (mamBtc) formatCena(btcCena, btcMena < 0 ? 0 : btcMena, tmp, sizeof(tmp)); else strcpy(tmp, "--"); }
     else if (!strncmp(p, "{teplota}", 9)) { skok = 9; chciTeplotu = true; if (mamTeplotu) snprintf(tmp, sizeof(tmp), "%d C", (int)lround(teplota)); else strcpy(tmp, "--"); }
     if (skok) { for (char* q = tmp; *q && n < max - 1; q++) ven[n++] = *q; p += skok; }
     else ven[n++] = *p++;
@@ -472,6 +567,7 @@ void obsluzWifi(unsigned long ted) {
     Serial.print("WiFi OK, IP: "); Serial.println(WiFi.localIP());
   }
   if (chciTeplotu && ted > dalsiTeplota && !budikZvoni) stahniTeplotu();
+  else if (chciBtc && ted > dalsiBtc && !budikZvoni) stahniBtc();
 }
 
 // ---------------- start ----------------
@@ -523,6 +619,7 @@ void loop() {
     case T_TEPLOTA: kresliTeplotu(b); break;
     case T_TEXT:    kresliText(b, ted); break;
     case T_ANIM:    kresliAnimaci(b, ted); break;
+    case T_BTC:     kresliBtc(b); break;
   }
   tft->drawRGBBitmap(0, 0, c->getBuffer(), 240, 240);
   delay(5);

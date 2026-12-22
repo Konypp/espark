@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ESPark">
+  <defs>
+    <radialGradient id="d" cx="40%" cy="35%" r="75%">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </radialGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde047"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="31" fill="#0b1f24"/>
+  <circle cx="32" cy="32" r="25.5" fill="url(#d)"/>
+  <path d="M32 11.5C33.6 25.2 38.8 30.4 52.5 32 38.8 33.6 33.6 38.8 32 52.5 30.4 38.8 25.2 33.6 11.5 32 25.2 30.4 30.4 25.2 32 11.5Z" fill="url(#s)" stroke="#0b1f24" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M46 14.5C46.5 18 47.6 19.1 51 19.5 47.6 20 46.5 21.1 46 24.5 45.6 21.1 44.5 20 41 19.5 44.5 19.1 45.6 18 46 14.5Z" fill="#fef3c7"/>
+</svg>
