@@ -16,11 +16,12 @@ Název a heslo WiFi se ukládají jen ve vašem prohlížeči a do desky. V tomt
 
 ## Co umí
 
-- **Knihovna:** 23 hotových programů s živým náhledem (oči, hodiny, teploměr, kalendář, cena bitcoinu, vzkaz, animace).
+- **Knihovna:** 26 hotových programů s živým náhledem (oči, hodiny, teploměr, kalendář, cena bitcoinu, vzkaz, animace), i v angličtině.
 - **Editor bez kódu:** skládání obrazovek a kreslení animací, i z obrázku nebo GIFu.
 - **Ruční nahrání:** vlastní soubory `.bin` a `.hex` na zvolené adresy.
 - **Export:** výtvor jako soubor `.espark` (sdílení, přenos mezi zařízeními, Načíst ze souboru) nebo jako hotový `.bin` pro desku na adresu 0x0.
 - **Bluetooth:** bezdrátové posílání obrazovek a nastavení do desky (firmware 1.1 a novější).
+- **Čeština na displeji:** háčky a čárky ve všech textech, dnech i kalendáři (firmware 1.3, písma vytvořená skriptem zdroj/build/fontcz.py).
 - **Sériový monitor:** čtení výstupu desky a odesílání textu.
 
 ## Podporovaný hardware

@@ -4,7 +4,7 @@
 enum Typ { T_OCI, T_HODINY, T_ANALOG, T_TEPLOTA, T_TEXT, T_ANIM, T_BTC, T_KAL };
 enum Nalada { NORMALNI, VESELA, OSPALA, NASTVANA, PREKVAPENA, SPICI };
 
-struct Radek { char text[48]; uint8_t vel; uint16_t barva; };
+struct Radek { char text[64]; uint8_t vel; uint16_t barva; };
 struct Snimek { uint32_t o, n; uint16_t ms; };
 
 struct Obrazovka {
@@ -16,9 +16,10 @@ struct Obrazovka {
   int naladaSek;
   // hodiny
   bool krouzek, datum, den, budik;
+  uint8_t jazyk;    // 0 = cestina, 1 = anglictina
   // text
   Radek radky[MAX_LINES]; uint8_t pocetRadku; bool blikat;
-  char nadpis[24];
+  char nadpis[32];
   // kalendar: 0 = pristi udalost, 1 = dnesni seznam
   uint8_t styl;
   // bitcoin

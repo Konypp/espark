@@ -18,12 +18,13 @@
 #include <ArduinoJson.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_GC9A01A.h>
-#include <Fonts/FreeSansBold24pt7b.h>
-#include <Fonts/FreeSansBold12pt7b.h>
-#include <Fonts/FreeSans9pt7b.h>
+#include "latin2.h"
+#include "pismo_s9.h"      // FreeSans s ceskymi znaky (ISO-8859-2), viz zdroj/build/fontcz.py
+#include "pismo_sb12.h"
+#include "pismo_sb24.h"
 #include <NimBLEDevice.h>
 
-#define FW_VERSION "1.2"
+#define FW_VERSION "1.3"
 #define MAX_SCREENS 12
 #define MAX_FRAMES 200
 
@@ -114,11 +115,12 @@ void nactiObrazovku(JsonObject o, Obrazovka& b) {
     b.barva = barva565(o["color"] | "#ffffff", BILA);
     b.barva2 = barva565(o["accent"] | "#00ffff", 0x07FF);
     b.barva3 = barva565(o["accent2"] | "#ffff00", 0xFFE0);
+    b.jazyk = !strcmp(o["lang"] | "cs", "en") ? 1 : 0;
     b.krouzek = o["ring"] | true; b.datum = o["date"] | true; b.den = o["day"] | true; b.budik = o["alarm"] | true;
   } else if (!strcmp(t, "weather")) {
     b.typ = T_TEPLOTA;
     b.barva2 = barva565(o["accent"] | "#00ffff", 0x07FF);
-    strlcpy(b.nadpis, o["label"] | "Venku", sizeof(b.nadpis));
+    kopirujUtf8(b.nadpis, o["label"] | "Venku", sizeof(b.nadpis));
   } else if (!strcmp(t, "btc")) {
     b.typ = T_BTC;
     b.barva = barva565(o["color"] | "#ffffff", BILA);
@@ -128,7 +130,7 @@ void nactiObrazovku(JsonObject o, Obrazovka& b) {
     const char* m = o["currency"] | "usd";
     b.mena = !strcmp(m, "czk") ? 1 : !strcmp(m, "eur") ? 2 : 0;
     b.graf = o["chart"] | true;
-    strlcpy(b.nadpis, o["label"] | "Bitcoin", sizeof(b.nadpis));
+    kopirujUtf8(b.nadpis, o["label"] | "Bitcoin", sizeof(b.nadpis));
     if (btcMena < 0) btcMena = b.mena;
     chciBtc = true;
   } else if (!strcmp(t, "cal")) {
@@ -137,15 +139,16 @@ void nactiObrazovku(JsonObject o, Obrazovka& b) {
     b.barva2 = barva565(o["accent"] | "#00ffff", 0x07FF);
     b.barva3 = barva565(o["accent2"] | "#ffd000", 0xFE80);
     b.styl = !strcmp(o["style"] | "next", "today") ? 1 : 0;
-    strlcpy(b.nadpis, o["label"] | "", sizeof(b.nadpis));
+    kopirujUtf8(b.nadpis, o["label"] | "", sizeof(b.nadpis));
     chciKal = true;
   } else if (!strcmp(t, "text")) {
     b.typ = T_TEXT;
     b.blikat = o["blink"] | false;
+    b.jazyk = !strcmp(o["lang"] | "cs", "en") ? 1 : 0;
     for (JsonObject r : o["lines"].as<JsonArray>()) {
       if (b.pocetRadku >= MAX_LINES) break;
       Radek& d = b.radky[b.pocetRadku++];
-      strlcpy(d.text, r["t"] | "", sizeof(d.text));
+      kopirujUtf8(d.text, r["t"] | "", sizeof(d.text));
       d.vel = constrain((int)(r["s"] | 2), 1, 3);
       d.barva = barva565(r["c"] | "#ffffff", BILA);
     }
@@ -226,9 +229,10 @@ bool zjistiCas(struct tm& t) {
   return true;
 }
 
-const GFXfont* pismo(int vel) { return vel == 1 ? &FreeSans9pt7b : vel == 2 ? &FreeSansBold12pt7b : &FreeSansBold24pt7b; }
+const GFXfont* pismo(int vel) { return vel == 1 ? &FreeSans9ptCZ : vel == 2 ? &FreeSansBold12ptCZ : &FreeSansBold24ptCZ; }
 
-void textNaStred(const char* text, int y, const GFXfont* f, uint16_t barva, int x = 120) {
+void textNaStred(const char* utf, int y, const GFXfont* f, uint16_t barva, int x = 120) {
+  char text[128]; doLatin2(utf, text, sizeof(text));
   int16_t x1, y1; uint16_t w, h;
   c->setFont(f); c->setTextSize(1); c->setTextColor(barva);
   c->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
@@ -311,11 +315,20 @@ void kresliOci(const Obrazovka& b, unsigned long ted) {
 }
 
 // ---------------- hodiny ----------------
-const char* DNY[] = { "Nedele", "Pondeli", "Utery", "Streda", "Ctvrtek", "Patek", "Sobota" };
+const char* const DNY[2][7] = { { "Neděle", "Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota" },
+                                { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" } };
+const char* const MESICE[2][12] = { { "leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec" },
+                                   { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" } };
+// datum podle jazyka: 0 = 22. 12. 2026 / December 22, 2026; kratce bez roku
+void datumText(const struct tm& t, uint8_t jazyk, bool kratce, char* ven, size_t max) {
+  if (jazyk == 1) { if (kratce) snprintf(ven, max, "%.3s %d", MESICE[1][t.tm_mon], t.tm_mday); else snprintf(ven, max, "%s %d, %d", MESICE[1][t.tm_mon], t.tm_mday, t.tm_year + 1900); }
+  else if (kratce) snprintf(ven, max, "%d. %d.", t.tm_mday, t.tm_mon + 1);
+  else snprintf(ven, max, "%d. %d. %d", t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
+}
 
 bool cekamNaCas(int y) {
-  textNaStred("--:--", y, &FreeSansBold24pt7b, SEDA);
-  textNaStred(S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "zjistuji cas" : "hledam WiFi", y + 50, &FreeSans9pt7b, BILA);
+  textNaStred("--:--", y, &FreeSansBold24ptCZ, SEDA);
+  textNaStred(S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "zjišťuji čas" : "hledám WiFi", y + 50, &FreeSans9ptCZ, BILA);
   return false;
 }
 
@@ -326,14 +339,14 @@ void kresliHodiny(const Obrazovka& b) {
     float u = i * PI / 30 - PI / 2;
     c->fillCircle(120 + 111 * cos(u), 120 + 111 * sin(u), i % 5 == 0 ? 4 : 2, i <= t.tm_sec ? b.barva2 : SEDA);
   }
-  char text[24];
+  char text[32];
   snprintf(text, sizeof(text), "%d:%02d", t.tm_hour, t.tm_min);
-  textNaStred(text, 112, &FreeSansBold24pt7b, b.barva);
-  if (b.den) textNaStred(DNY[t.tm_wday], 62, &FreeSansBold12pt7b, b.barva2);
-  if (b.datum) { snprintf(text, sizeof(text), "%d. %d. %d", t.tm_mday, t.tm_mon + 1, t.tm_year + 1900); textNaStred(text, 157, &FreeSans9pt7b, b.barva); }
+  textNaStred(text, 112, &FreeSansBold24ptCZ, b.barva);
+  if (b.den) textNaStred(DNY[b.jazyk][t.tm_wday], 62, &FreeSansBold12ptCZ, b.barva2);
+  if (b.datum) { datumText(t, b.jazyk, false, text, sizeof(text)); textNaStred(text, 157, &FreeSans9ptCZ, b.barva); }
   if (b.budik) {
-    if (S.budikZap) snprintf(text, sizeof(text), "budik %d:%02d", S.budikH, S.budikM); else snprintf(text, sizeof(text), "budik vypnuty");
-    textNaStred(text, 186, &FreeSans9pt7b, S.budikZap ? b.barva3 : SEDA);
+    if (S.budikZap) snprintf(text, sizeof(text), b.jazyk ? "alarm %d:%02d" : "budík %d:%02d", S.budikH, S.budikM); else strlcpy(text, b.jazyk ? "alarm off" : "budík vypnutý", sizeof(text));
+    textNaStred(text, 186, &FreeSans9ptCZ, S.budikZap ? b.barva3 : SEDA);
   }
 }
 
@@ -354,8 +367,8 @@ void kresliAnalog(const Obrazovka& b) {
     else if (b.krouzek) c->fillCircle(120 + 106 * cos(u), 120 + 106 * sin(u), 1, SEDA);
   }
   char text[20];
-  if (b.den) textNaStred(DNY[t.tm_wday], 72, &FreeSans9pt7b, b.barva2);
-  if (b.datum) { snprintf(text, sizeof(text), "%d. %d.", t.tm_mday, t.tm_mon + 1); textNaStred(text, 172, &FreeSans9pt7b, b.barva); }
+  if (b.den) textNaStred(DNY[b.jazyk][t.tm_wday], 72, &FreeSans9ptCZ, b.barva2);
+  if (b.datum) { datumText(t, b.jazyk, true, text, sizeof(text)); textNaStred(text, 172, &FreeSans9ptCZ, b.barva); }
   rucicka(((t.tm_hour % 12) + t.tm_min / 60.0) * PI / 6, 58, 10, b.barva);
   rucicka((t.tm_min + t.tm_sec / 60.0) * PI / 30, 86, 6, b.barva);
   rucicka(t.tm_sec * PI / 30, 94, 2, b.barva3);
@@ -367,17 +380,17 @@ uint16_t barvaTeploty(float t) { return t < 5 ? 0x5D9F : t < 18 ? 0x07FF : t < 2
 
 void kresliTeplotu(const Obrazovka& b) {
   chciTeplotu = true;
-  textNaStred(b.nadpis, 58, &FreeSansBold12pt7b, b.barva2);
+  textNaStred(b.nadpis, 58, &FreeSansBold12ptCZ, b.barva2);
   if (!mamTeplotu) {
-    textNaStred("--", 118, &FreeSansBold24pt7b, SEDA);
-    textNaStred(S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "zjistuji" : "hledam WiFi", 170, &FreeSans9pt7b, BILA);
+    textNaStred("--", 118, &FreeSansBold24ptCZ, SEDA);
+    textNaStred(S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "zjišťuji" : "hledám WiFi", 170, &FreeSans9ptCZ, BILA);
     return;
   }
   uint16_t barva = barvaTeploty(teplota);
   char text[16];
   snprintf(text, sizeof(text), "%d C", (int)lround(teplota));
   int16_t x1, y1; uint16_t w, h;
-  textNaStred(text, 118, &FreeSansBold24pt7b, barva);
+  textNaStred(text, 118, &FreeSansBold24ptCZ, barva);
   c->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
   int konec = 120 + w / 2;
   c->drawCircle(konec - 40, 105, 5, barva);
@@ -447,22 +460,22 @@ void formatCena(float v, int mena, char* ven, size_t max) {
 
 void kresliBtc(const Obrazovka& b) {
   chciBtc = true;
-  textNaStred(b.nadpis, 52, &FreeSansBold12pt7b, b.barva2);
+  textNaStred(b.nadpis, 52, &FreeSansBold12ptCZ, b.barva2);
   if (!mamBtc) {
-    textNaStred("--", 112, &FreeSansBold24pt7b, SEDA);
-    textNaStred(S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "zjistuji cenu" : "hledam WiFi", 160, &FreeSans9pt7b, BILA);
+    textNaStred("--", 112, &FreeSansBold24ptCZ, SEDA);
+    textNaStred(S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "zjišťuji cenu" : "hledám WiFi", 160, &FreeSans9ptCZ, BILA);
     return;
   }
   char text[28];
   formatCena(btcCena, btcMena, text, sizeof(text));
   int16_t x1, y1; uint16_t w, h;
-  c->setFont(&FreeSansBold24pt7b); c->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+  c->setFont(&FreeSansBold24ptCZ); c->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
   bool velke = w <= 200;
-  textNaStred(text, velke ? 100 : 98, velke ? &FreeSansBold24pt7b : &FreeSansBold12pt7b, b.barva);
-  const char* jednotka[] = { "USD", "Kc", "EUR" };
+  textNaStred(text, velke ? 100 : 98, velke ? &FreeSansBold24ptCZ : &FreeSansBold12ptCZ, b.barva);
+  const char* jednotka[] = { "USD", "Kč", "EUR" };
   uint16_t smer = btcZmena >= 0 ? b.nahoru : b.dolu;
   snprintf(text, sizeof(text), "%s  %s%.2f %%", jednotka[btcMena < 0 ? 0 : btcMena], btcZmena >= 0 ? "+" : "", btcZmena);
-  textNaStred(text, 138, &FreeSans9pt7b, smer);
+  textNaStred(text, 138, &FreeSans9ptCZ, smer);
   if (b.graf && btcBodu > 1) {
     float lo = btcGraf[0], hi = btcGraf[0];
     for (int i = 1; i < btcBodu; i++) { lo = min(lo, btcGraf[i]); hi = max(hi, btcGraf[i]); }
@@ -473,7 +486,7 @@ void kresliBtc(const Obrazovka& b) {
       if (i) { c->drawLine(px, py, x, y, smer); c->drawLine(px, py + 1, x, y + 1, smer); }
       px = x; py = y;
     }
-    textNaStred("24 h", 208, &FreeSans9pt7b, SEDA);
+    textNaStred("24 h", 208, &FreeSans9ptCZ, SEDA);
   }
 }
 
@@ -513,18 +526,19 @@ void kalendarUloha(void*) {
         } else snprintf(kalChyba, sizeof(kalChyba), "chyba %d", kod);
         Serial.printf("Kalendar: HTTP %d, udalosti %d, volna pamet %u\n", kod, ok ? ctecka.pocet : 0, ESP.getFreeHeap());
         http.end();
-      } else strcpy(kalChyba, "spatna adresa");
+      } else strcpy(kalChyba, "špatná adresa");
     }
     vTaskDelay(pdMS_TO_TICKS(ok ? 15UL * 60000UL : 120000UL));
   }
 }
 
 // text, ktery se vejde do sirky; kdyz ne, zkusi mensi pismo a pak zkrati
-void textVejit(const char* text, int y, int sirka, const GFXfont* f1, const GFXfont* f2, uint16_t barva, int x = 120) {
+void textVejit(const char* utf, int y, int sirka, const GFXfont* f1, const GFXfont* f2, uint16_t barva, int x = 120) {
+  char text[64]; doLatin2(utf, text, sizeof(text));
   int16_t x1, y1; uint16_t w, h;
   c->setFont(f1); c->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
   if (w <= sirka) { textNaStred(text, y, f1, barva, x); return; }
-  char t[48]; strlcpy(t, text, sizeof(t));
+  char t[64]; strlcpy(t, text, sizeof(t));
   c->setFont(f2);
   for (int n = strlen(t); n > 1; n--) {
     if (n < (int)strlen(text)) { t[n] = 0; if (n > 3) { t[n - 1] = '.'; t[n - 2] = '.'; } }
@@ -534,24 +548,24 @@ void textVejit(const char* text, int y, int sirka, const GFXfont* f1, const GFXf
   textNaStred(t, y, f2, barva, x);
 }
 
-const char* DNY_KRATCE[] = { "ne", "po", "ut", "st", "ct", "pa", "so" };
+const char* DNY_KRATCE[] = { "ne", "po", "út", "st", "čt", "pá", "so" };
 void kdyUdalost(const Udalost& u, char* ven, size_t max) {
   time_t ted = time(nullptr);
   struct tm a, b; localtime_r(&ted, &a); localtime_r(&u.zac, &b);
   long dnyRozdil = (long)(dnyOdEpochy(b.tm_year + 1900, b.tm_mon + 1, b.tm_mday) - dnyOdEpochy(a.tm_year + 1900, a.tm_mon + 1, a.tm_mday));
   char den[20];
-  if (dnyRozdil == 0) strcpy(den, "dnes"); else if (dnyRozdil == 1) strcpy(den, "zitra");
-  else if (dnyRozdil < 0) strcpy(den, "od vcera");
+  if (dnyRozdil == 0) strcpy(den, "dnes"); else if (dnyRozdil == 1) strcpy(den, "zítra");
+  else if (dnyRozdil < 0) strcpy(den, "od včera");
   else snprintf(den, sizeof(den), "%s %d. %d.", DNY_KRATCE[b.tm_wday], b.tm_mday, b.tm_mon + 1);
-  if (u.celyDen) snprintf(ven, max, "%s, cely den", den);
+  if (u.celyDen) snprintf(ven, max, "%s, celý den", den);
   else snprintf(ven, max, "%s %d:%02d", den, b.tm_hour, b.tm_min);
 }
 
 void kresliKalendar(const Obrazovka& b) {
-  if (!S.ical[0]) { textNaStred("Kalendar", 95, &FreeSansBold12pt7b, b.barva2); textNaStred("vlozte adresu", 130, &FreeSans9pt7b, BILA); textNaStred("v Nastaveni desky", 152, &FreeSans9pt7b, BILA); return; }
+  if (!S.ical[0]) { textNaStred("Kalendář", 95, &FreeSansBold12ptCZ, b.barva2); textNaStred("vložte adresu", 130, &FreeSans9ptCZ, BILA); textNaStred("v Nastavení desky", 152, &FreeSans9ptCZ, BILA); return; }
   if (!mamKal) {
-    textNaStred("Kalendar", 95, &FreeSansBold12pt7b, b.barva2);
-    textNaStred(kalChyba[0] ? kalChyba : S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "nacitam..." : "hledam WiFi", 135, &FreeSans9pt7b, BILA);
+    textNaStred("Kalendář", 95, &FreeSansBold12ptCZ, b.barva2);
+    textNaStred(kalChyba[0] ? kalChyba : S.ssid[0] == 0 ? "nastav WiFi" : WiFi.status() == WL_CONNECTED ? "načítám..." : "hledám WiFi", 135, &FreeSans9ptCZ, BILA);
     return;
   }
   Udalost u[MAX_UDALOSTI]; int n;
@@ -560,26 +574,26 @@ void kresliKalendar(const Obrazovka& b) {
   char t[48];
   if (b.styl == 0) {
     int i = 0; while (i < n && u[i].kon <= ted) i++;
-    textNaStred(b.nadpis[0] ? b.nadpis : "Pristi udalost", 52, &FreeSans9pt7b, b.barva2);
-    if (i >= n) { textNaStred("Nic v planu", 118, &FreeSansBold12pt7b, b.barva); textNaStred("pristich 8 dni", 150, &FreeSans9pt7b, SEDA); return; }
+    textNaStred(b.nadpis[0] ? b.nadpis : "Příští událost", 52, &FreeSans9ptCZ, b.barva2);
+    if (i >= n) { textNaStred("Nic v plánu", 118, &FreeSansBold12ptCZ, b.barva); textNaStred("příštích 8 dní", 150, &FreeSans9ptCZ, SEDA); return; }
     const Udalost& e = u[i];
-    textVejit(e.nazev, 95, 196, &FreeSansBold12pt7b, &FreeSans9pt7b, b.barva);
+    textVejit(e.nazev, 95, 196, &FreeSansBold12ptCZ, &FreeSans9ptCZ, b.barva);
     kdyUdalost(e, t, sizeof(t));
-    textNaStred(t, 132, &FreeSans9pt7b, b.barva);
+    textNaStred(t, 132, &FreeSans9ptCZ, b.barva);
     long s = (long)(e.zac - ted);
-    if (s <= 0) { long z = (long)(e.kon - ted) / 60; if (e.celyDen) strcpy(t, "dnes"); else if (z < 60) snprintf(t, sizeof(t), "jeste %ld min", z); else snprintf(t, sizeof(t), "jeste %ld h %ld min", z / 60, z % 60); textNaStred("prave ted", 168, &FreeSansBold12pt7b, b.barva3); textNaStred(t, 196, &FreeSans9pt7b, SEDA); }
+    if (s <= 0) { long z = (long)(e.kon - ted) / 60; if (e.celyDen) strcpy(t, "dnes"); else if (z < 60) snprintf(t, sizeof(t), "ještě %ld min", z); else snprintf(t, sizeof(t), "ještě %ld h %ld min", z / 60, z % 60); textNaStred("právě teď", 168, &FreeSansBold12ptCZ, b.barva3); textNaStred(t, 196, &FreeSans9ptCZ, SEDA); }
     else {
       long m = (s + 59) / 60;
       if (m < 60) snprintf(t, sizeof(t), "za %ld min", m);
       else if (m < 24 * 60) snprintf(t, sizeof(t), "za %ld h %ld min", m / 60, m % 60);
-      else { long d = m / (24 * 60); snprintf(t, sizeof(t), "za %ld %s", d, d < 5 ? "dny" : "dni"); }
-      textNaStred(t, 172, &FreeSansBold12pt7b, b.barva3);
+      else { long d = m / (24 * 60); snprintf(t, sizeof(t), "za %ld %s", d, d < 5 ? "dny" : "dní"); }
+      textNaStred(t, 172, &FreeSansBold12ptCZ, b.barva3);
     }
   } else {
     struct tm a; localtime_r(&ted, &a);
     struct tm p = a; p.tm_hour = 0; p.tm_min = 0; p.tm_sec = 0; p.tm_isdst = -1; time_t pulnoc = mktime(&p);
     p.tm_mday += 1; p.tm_isdst = -1; time_t zitra = mktime(&p);
-    textNaStred(b.nadpis[0] ? b.nadpis : "Dnes", 48, &FreeSansBold12pt7b, b.barva2);
+    textNaStred(b.nadpis[0] ? b.nadpis : "Dnes", 48, &FreeSansBold12ptCZ, b.barva2);
     const int Y[] = { 86, 116, 146, 176 };
     int r = 0, zbyva = 0;
     for (int i = 0; i < n; i++) {
@@ -589,33 +603,34 @@ void kresliKalendar(const Obrazovka& b) {
       char cas[12];
       if (u[i].celyDen) strcpy(cas, "den"); else if (u[i].zac < pulnoc) strcpy(cas, "..."); else snprintf(cas, sizeof(cas), "%d:%02d", z.tm_hour, z.tm_min);
       int y = Y[r], pul = (int)sqrt(118.0 * 118 - (y - 120) * (y - 120)) - 14;
-      textVejit(cas, y, 60, &FreeSansBold12pt7b, &FreeSans9pt7b, b.barva3, 120 - pul + 30);
-      textVejit(u[i].nazev, y, 2 * pul - 70, &FreeSans9pt7b, &FreeSans9pt7b, b.barva, 120 + 35);
+      textVejit(cas, y, 60, &FreeSansBold12ptCZ, &FreeSans9ptCZ, b.barva3, 120 - pul + 30);
+      textVejit(u[i].nazev, y, 2 * pul - 70, &FreeSans9ptCZ, &FreeSans9ptCZ, b.barva, 120 + 35);
       r++;
     }
     if (r == 4 && zbyva) {
       // posledni radek nahradime souhrnem
     }
-    if (zbyva) { snprintf(t, sizeof(t), "+ %d dalsi", zbyva); textNaStred(t, 204, &FreeSans9pt7b, SEDA); }
+    if (zbyva) { snprintf(t, sizeof(t), "+ %d další", zbyva); textNaStred(t, 204, &FreeSans9ptCZ, SEDA); }
     if (r == 0) {
-      textNaStred("Dnes nic", 108, &FreeSansBold12pt7b, b.barva);
+      textNaStred("Dnes nic", 108, &FreeSansBold12ptCZ, b.barva);
       int i = 0; while (i < n && u[i].zac < zitra) i++;
-      if (i < n) { char k[32]; kdyUdalost(u[i], k, sizeof(k)); snprintf(t, sizeof(t), "pak: %s", k); textNaStred(t, 145, &FreeSans9pt7b, SEDA); textVejit(u[i].nazev, 170, 180, &FreeSans9pt7b, &FreeSans9pt7b, b.barva); }
+      if (i < n) { char k[32]; kdyUdalost(u[i], k, sizeof(k)); snprintf(t, sizeof(t), "pak: %s", k); textNaStred(t, 145, &FreeSans9ptCZ, SEDA); textVejit(u[i].nazev, 170, 180, &FreeSans9ptCZ, &FreeSans9ptCZ, b.barva); }
     }
   }
 }
 
 // ---------------- text ----------------
-void dosad(const char* vzor, char* ven, size_t max) {
+void dosad(const char* vzor, char* ven, size_t max, uint8_t jazyk) {
   struct tm t; bool cas = zjistiCas(t);
   size_t n = 0;
   for (const char* p = vzor; *p && n < max - 1; ) {
-    char tmp[24] = ""; int skok = 0;
+    char tmp[32] = ""; int skok = 0;
     if (!strncmp(p, "{cas}", 5)) { skok = 5; if (cas) snprintf(tmp, sizeof(tmp), "%d:%02d", t.tm_hour, t.tm_min); else strcpy(tmp, "--:--"); }
-    else if (!strncmp(p, "{datum}", 7)) { skok = 7; if (cas) snprintf(tmp, sizeof(tmp), "%d. %d. %d", t.tm_mday, t.tm_mon + 1, t.tm_year + 1900); }
-    else if (!strncmp(p, "{den}", 5)) { skok = 5; if (cas) strcpy(tmp, DNY[t.tm_wday]); }
+    else if (!strncmp(p, "{datum}", 7)) { skok = 7; if (cas) datumText(t, jazyk, false, tmp, sizeof(tmp)); }
+    else if (!strncmp(p, "{mesic}", 7)) { skok = 7; if (cas) strcpy(tmp, MESICE[jazyk][t.tm_mon]); }
+    else if (!strncmp(p, "{den}", 5)) { skok = 5; if (cas) strcpy(tmp, DNY[jazyk][t.tm_wday]); }
     else if (!strncmp(p, "{btc}", 5)) { skok = 5; chciBtc = true; if (mamBtc) formatCena(btcCena, btcMena < 0 ? 0 : btcMena, tmp, sizeof(tmp)); else strcpy(tmp, "--"); }
-    else if (!strncmp(p, "{teplota}", 9)) { skok = 9; chciTeplotu = true; if (mamTeplotu) snprintf(tmp, sizeof(tmp), "%d C", (int)lround(teplota)); else strcpy(tmp, "--"); }
+    else if (!strncmp(p, "{teplota}", 9)) { skok = 9; chciTeplotu = true; if (mamTeplotu) snprintf(tmp, sizeof(tmp), "%d °C", (int)lround(teplota)); else strcpy(tmp, "--"); }
     if (skok) { for (char* q = tmp; *q && n < max - 1; q++) ven[n++] = *q; p += skok; }
     else ven[n++] = *p++;
   }
@@ -632,7 +647,7 @@ void kresliText(const Obrazovka& b, unsigned long ted) {
   for (int i = 0; i < b.pocetRadku; i++) {
     const Radek& r = b.radky[i];
     if (i) y += 10;
-    char text[96]; dosad(r.text, text, sizeof(text));
+    char text[96]; dosad(r.text, text, sizeof(text), b.jazyk);
     textNaStred(text, y + VYSKA[r.vel] / 2, pismo(r.vel), r.barva);
     y += VYSKA[r.vel];
   }
@@ -640,7 +655,7 @@ void kresliText(const Obrazovka& b, unsigned long ted) {
 
 // ---------------- animace ----------------
 void kresliAnimaci(const Obrazovka& b, unsigned long ted) {
-  if (!b.pocetSnimku || !datOddil || !mamObsah) { textNaStred("prazdna animace", 120, &FreeSans9pt7b, SEDA); return; }
+  if (!b.pocetSnimku || !datOddil || !mamObsah) { textNaStred("prázdná animace", 120, &FreeSans9ptCZ, SEDA); return; }
   if (snimek >= b.pocetSnimku) snimek = 0;
   const Snimek& s = snimky[b.prvniSnimek + snimek];
   if (s.o + s.n <= binarniDelka) {          // RLE: [pocet u16][barva u16] ..., cteno po kouscich z flash
@@ -683,7 +698,7 @@ void kresliBudik(unsigned long ted) {
   int tres = blik ? 4 : -4;
   nakresliOko(b, 76 + tres, 100, 1, PREKVAPENA, true, BILA);
   nakresliOko(b, 164 + tres, 100, 1, PREKVAPENA, false, BILA);
-  textNaStred("Vstavej!", 185, &FreeSansBold12pt7b, BILA);
+  textNaStred("Vstávej!", 185, &FreeSansBold12ptCZ, BILA);
 }
 
 // ---------------- tlacitko ----------------
@@ -697,7 +712,7 @@ void ctiTlacitko(unsigned long ted) {
   if (stisk && drzim && !dlouhy && ted - od > 1000) {
     dlouhy = true;
     if (budikZvoni) vypniZvoneni();
-    else { S.budikZap = !S.budikZap; zprava = S.budikZap ? "Budik ZAP" : "Budik VYP"; zpravaDo = ted + 1500; }
+    else { S.budikZap = !S.budikZap; zprava = S.budikZap ? "Budík ZAP" : "Budík VYP"; zpravaDo = ted + 1500; }
   }
   if (!stisk && drzim) {
     drzim = false;
@@ -812,7 +827,7 @@ void bleStart() {
 bool bleObsluha() {
   if (blePozadavek == 1) {
     blePozadavek = 0; bleStav = B_MAZU;
-    c->fillScreen(CERNA); textNaStred("Bluetooth", 90, &FreeSansBold12pt7b, 0x07FF); textNaStred("pripravuji pamet", 130, &FreeSans9pt7b, BILA);
+    c->fillScreen(CERNA); textNaStred("Bluetooth", 90, &FreeSansBold12ptCZ, 0x07FF); textNaStred("připravuji paměť", 130, &FreeSans9ptCZ, BILA);
     tft->drawRGBBitmap(0, 0, c->getBuffer(), 240, 240);
     uint32_t vel = (bleVelikost + 4095) & ~4095UL;
     if (esp_partition_erase_range(datOddil, 0, min(vel, (uint32_t)datOddil->size)) == ESP_OK) { bleStav = B_PRIJIMAM; bleOdpoved(0x10); }
@@ -827,27 +842,27 @@ bool bleObsluha() {
     }
     if (crc == bleCrc) {
       bleOdpoved(0x11);
-      c->fillScreen(CERNA); textNaStred("Hotovo", 105, &FreeSansBold12pt7b, 0x2F2D); textNaStred("restartuji", 140, &FreeSans9pt7b, BILA);
+      c->fillScreen(CERNA); textNaStred("Hotovo", 105, &FreeSansBold12ptCZ, 0x2F2D); textNaStred("restartuji", 140, &FreeSans9ptCZ, BILA);
       tft->drawRGBBitmap(0, 0, c->getBuffer(), 240, 240);
       delay(800); ESP.restart();
     } else { bleOdpoved(0xE6, crc); bleStav = B_PRIJIMAM; }
   }
   if (bleStav == B_PRIJIMAM || bleStav == B_KONTROLA) {
     c->fillScreen(CERNA);
-    textNaStred("Bluetooth", 80, &FreeSansBold12pt7b, 0x07FF);
+    textNaStred("Bluetooth", 80, &FreeSansBold12ptCZ, 0x07FF);
     int pct = bleVelikost ? (int)((uint64_t)blePrijato * 100 / bleVelikost) : 0;
     char t[24]; snprintf(t, sizeof(t), "%d %%", min(pct, 100));
-    textNaStred(t, 122, &FreeSansBold24pt7b, BILA);
+    textNaStred(t, 122, &FreeSansBold24ptCZ, BILA);
     c->drawRoundRect(50, 160, 140, 16, 8, SEDA);
     c->fillRoundRect(54, 164, max(8, min(132, pct * 132 / 100)), 8, 4, 0x07FF);
     return true;
   }
   if (bleKlient && !bleOvereno) {
     c->fillScreen(CERNA);
-    textNaStred("Bluetooth", 70, &FreeSansBold12pt7b, 0x07FF);
-    textNaStred("kod pro aplikaci", 100, &FreeSans9pt7b, BILA);
+    textNaStred("Bluetooth", 70, &FreeSansBold12ptCZ, 0x07FF);
+    textNaStred("kód pro aplikaci", 100, &FreeSans9ptCZ, BILA);
     char t[8]; snprintf(t, sizeof(t), "%u", bleKod);
-    textNaStred(t, 145, &FreeSansBold24pt7b, 0xFFE0);
+    textNaStred(t, 145, &FreeSansBold24ptCZ, 0xFFE0);
     return true;
   }
   return false;
@@ -899,7 +914,7 @@ void loop() {
   c->fillScreen(b.pozadi);
   if (bleObsluha())          { }
   else if (budikZvoni)       kresliBudik(ted);
-  else if (ted < zpravaDo)   textNaStred(zprava, 120, &FreeSansBold12pt7b, 0xFFE0);
+  else if (ted < zpravaDo)   textNaStred(zprava, 120, &FreeSansBold12ptCZ, 0xFFE0);
   else switch (b.typ) {
     case T_OCI:     kresliOci(b, ted); break;
     case T_HODINY:  kresliHodiny(b); break;

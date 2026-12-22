@@ -13,10 +13,10 @@ const SCHEMA = {
     { moods: true }, F.range('moodEvery', 'Jak často měnit náladu (s)', 2, 30),
     F.check('look', 'Rozhlíží se'), F.check('blink', 'Mrká'), F.check('glint', 'Odlesk v oku'), F.check('sleep', 'V noci spí (čas v Nastavení desky)'),
   ],
-  clock: [{ colors: [F.color('color', 'Čas'), F.color('accent', 'Den a kroužek'), F.color('accent2', 'Budík'), F.color('bg', 'Pozadí')] }, F.check('ring', 'Vteřinový kroužek'), F.check('day', 'Den v týdnu'), F.check('date', 'Datum'), F.check('alarm', 'Čas budíku')],
-  analog: [{ colors: [F.color('color', 'Ručičky'), F.color('accent', 'Den'), F.color('accent2', 'Vteřinová'), F.color('bg', 'Pozadí')] }, F.check('ring', 'Minutové tečky'), F.check('day', 'Den v týdnu'), F.check('date', 'Datum')],
+  clock: [{ colors: [F.color('color', 'Čas'), F.color('accent', 'Den a kroužek'), F.color('accent2', 'Budík'), F.color('bg', 'Pozadí')] }, F.check('ring', 'Vteřinový kroužek'), F.check('day', 'Den v týdnu'), F.check('date', 'Datum'), F.check('alarm', 'Čas budíku'), F.select('lang', 'Jazyk dne a data', [['cs', 'česky'], ['en', 'anglicky (Monday, December 22)']])],
+  analog: [{ colors: [F.color('color', 'Ručičky'), F.color('accent', 'Den'), F.color('accent2', 'Vteřinová'), F.color('bg', 'Pozadí')] }, F.check('ring', 'Minutové tečky'), F.check('day', 'Den v týdnu'), F.check('date', 'Datum'), F.select('lang', 'Jazyk dne a data', [['cs', 'česky'], ['en', 'anglicky (Monday, December 22)']])],
   weather: [{ colors: [F.color('accent', 'Nadpis'), F.color('bg', 'Pozadí')] }, F.text('label', 'Nadpis')],
-  text: [{ colors: [F.color('bg', 'Pozadí')] }, { lines: true }, F.check('blink', 'Blikat')],
+  text: [{ colors: [F.color('bg', 'Pozadí')] }, { lines: true }, F.check('blink', 'Blikat'), F.select('lang', 'Jazyk pro {den}, {mesic} a {datum}', [['cs', 'česky'], ['en', 'anglicky']])],
   anim: [],
   cal: [{ colors: [F.color('color', 'Text'), F.color('accent', 'Nadpis'), F.color('accent2', 'Čas'), F.color('bg', 'Pozadí')] },
     F.select('style', 'Co ukazovat', [['next', 'nejbližší událost a odpočet'], ['today', 'dnešní program (až 4 události)']]), F.text('label', 'Vlastní nadpis (nepovinné)')],
@@ -66,14 +66,14 @@ function linesEditor(s, onCh) {
   const box = el('div', { class: 'field' });
   const draw = () => {
     box.textContent = '';
-    box.append(el('label', {}, 'Řádky textu (nejvýš 4). Lze vložit {cas}, {datum}, {den}, {teplota}, {btc}.'));
+    box.append(el('label', {}, 'Řádky textu (nejvýš 4). Lze vložit {cas}, {datum}, {den}, {mesic}, {teplota}, {btc}. Čeština s háčky a čárkami funguje.'));
     s.lines.forEach((r, i) => box.append(el('div', { class: 'line' },
       el('input', { type: 'text', value: r.t, maxlength: 40, 'aria-label': 'Text řádku ' + (i + 1), oninput: e => { r.t = e.target.value; onCh(false) } }),
       el('select', { 'aria-label': 'Velikost', onchange: e => { r.s = +e.target.value; onCh(false) } }, [[1, 'malé'], [2, 'střední'], [3, 'velké']].map(([a, b]) => el('option', { value: a, selected: a === r.s }, b))),
       el('input', { type: 'color', value: r.c, 'aria-label': 'Barva řádku', oninput: e => { r.c = e.target.value; onCh(false) } }),
       el('button', { class: 's', 'aria-label': 'Smazat řádek', onclick: () => { s.lines.splice(i, 1); draw(); onCh(false) } }, '×'))));
     if (s.lines.length < 4) box.append(el('button', { class: 's', onclick: () => { s.lines.push({ t: 'Text', s: 2, c: '#ffffff' }); draw(); onCh(false) } }, 'Přidat řádek'));
-    box.append(el('p', { class: 'hint', style: 'margin:0' }, 'Displej neumí háčky a čárky, napíše se „Ahoj Petre“ místo „Ahój Petře“.'));
+    box.append(el('p', { class: 'hint', style: 'margin:0' }, 'Háčky a čárky deska ukáže od firmwaru 1.3, emoji ne.'));
   };
   draw(); return box;
 }

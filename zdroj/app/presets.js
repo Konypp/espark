@@ -141,6 +141,9 @@ const PRESETS = [
   { id: 'p-robot', name: 'Robot', desc: 'Hranaté červené oči bez zorniček. Občas se zamračí nebo překvapí.', tags: ['oči'], screens: () => [{ type: 'eyes', color: '#ff3030', angry: '#ffb000', w: 74, h: 54, round: .15, gap: 48, pupil: 'none', moods: ['angry', 'surprised'], sleep: false }] },
   { id: 'p-hodiny', name: 'Digitální hodiny', desc: 'Velký čas, den, datum a vteřinový kroužek po obvodu. Čas bere z internetu.', tags: ['hodiny', 'WiFi'], screens: () => [{ type: 'clock' }] },
   { id: 'p-analog', name: 'Ručičkové hodiny', desc: 'Klasický ciferník s vteřinovou ručičkou, dnem a datem.', tags: ['hodiny', 'WiFi'], screens: () => [{ type: 'analog' }] },
+  { id: 'p-hodiny-en', name: 'Hodiny anglicky', desc: 'Digitální hodiny s dnem a datem v angličtině, třeba Tuesday a December 22, 2026.', tags: ['hodiny', 'English', 'WiFi'], screens: () => [{ type: 'clock', lang: 'en', alarm: false }] },
+  { id: 'p-analog-en', name: 'Ručičkové anglicky', desc: 'Ciferník s anglickým dnem v týdnu a datem (Tuesday, Dec 22).', tags: ['hodiny', 'English', 'WiFi'], screens: () => [{ type: 'analog', lang: 'en' }] },
+  { id: 'p-mesic-en', name: 'Den a datum anglicky', desc: 'Velký čas, pod ním anglický den v týdnu a datum s názvem měsíce, každé jinou barvou.', tags: ['text', 'English', 'WiFi'], screens: () => [{ type: 'text', lang: 'en', lines: [{ t: '{cas}', s: 3, c: '#ffffff' }, { t: '{den}', s: 2, c: '#00ffff' }, { t: '{datum}', s: 1, c: '#ffd000' }] }] },
   { id: 'p-teplota', name: 'Teploměr venku', desc: 'Aktuální venkovní teplota z Open-Meteo pro vaše město. Barva se mění podle teploty.', tags: ['teplota', 'WiFi'], screens: () => [{ type: 'weather' }] },
   { id: 'p-vzkaz', name: 'Vzkaz a čas', desc: 'Vlastní text na displeji. Umí vložit čas, datum, den i teplotu.', tags: ['text'], screens: () => [{ type: 'text', lines: [{ t: 'Ahoj!', s: 3, c: '#ffd000' }, { t: '{den}', s: 2, c: '#00ffff' }, { t: '{cas}', s: 2, c: '#ffffff' }] }] },
   { id: 'p-btc', name: 'Cena bitcoinu', desc: 'Aktuální cena BTC, změna za 24 hodin a malý graf. Data z CoinGecko každých 5 minut. Měnu změníte v editoru.', tags: ['bitcoin', 'WiFi'], screens: () => [{ type: 'btc' }] },
@@ -158,7 +161,7 @@ const PRESETS = [
   { id: 'p-akvarium', name: 'Akvárium', desc: 'Dvě rybky plavou mezi vlnícími se řasami a stoupají bublinky.', tags: ['animace'], screens: () => [{ type: 'anim', bg: '#0a4a7a', frames: ANIMS.aquarium() }] },
   { id: 'p-spirala', name: 'Duhová spirála', desc: 'Otáčející se barevná spirála, trochu hypnotická.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.spiral() }] },
   { id: 'p-nacitani', name: 'Načítání', desc: 'Kroužek teček, který se točí kolem nápisu. Hodí se třeba při startu.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.loading() }] },
-  { id: 'p-vse', name: 'Všechno dohromady', auto: 15, desc: 'Oči, oboje hodiny, teplota a vzkaz. Střídají se samy každých 15 s.', tags: ['oči', 'hodiny', 'teplota', 'text'], screens: () => [{ type: 'eyes' }, { type: 'clock' }, { type: 'analog' }, { type: 'weather' }, { type: 'text', lines: [{ t: 'Hezky den!', s: 2, c: '#ff8ad8' }] }] },
+  { id: 'p-vse', name: 'Všechno dohromady', auto: 15, desc: 'Oči, oboje hodiny, teplota a vzkaz. Střídají se samy každých 15 s.', tags: ['oči', 'hodiny', 'teplota', 'text'], screens: () => [{ type: 'eyes' }, { type: 'clock' }, { type: 'analog' }, { type: 'weather' }, { type: 'text', lines: [{ t: 'Hezký den!', s: 2, c: '#ff8ad8' }] }] },
 ];
 const presetCache = {};
 function presetProject(p) { return presetCache[p.id] || (presetCache[p.id] = { id: p.id, name: p.name, auto: p.auto, preset: true, screens: p.screens().map(s => Object.assign({ id: uid() }, DEF[s.type] ? clone(DEF[s.type]) : {}, s)) }) }

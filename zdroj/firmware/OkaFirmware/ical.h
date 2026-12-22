@@ -6,11 +6,7 @@
 #include <time.h>
 
 #define MAX_UDALOSTI 16
-struct Udalost { time_t zac, kon; bool celyDen; char nazev[44]; };
-
-// UTF-8 -> ASCII (displej nema hacky a carky); U+00C0..U+017F
-static const char ASCII_LATIN[] =
-  "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypyAaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiJjJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+struct Udalost { time_t zac, kon; bool celyDen; char nazev[64]; };
 
 static inline int64_t dnyOdEpochy(int y, unsigned m, unsigned d) {
   y -= m <= 2;
@@ -43,7 +39,7 @@ class IcalCtecka {
   time_t _od, _do; Udalost* _ven; int _max;
   char _r[320]; int _len; bool _konecRadku, _vUdalosti;
   // aktualni udalost
-  time_t _zac, _kon; bool _celyDen, _maKon, _zrusena; long _trvani; char _nazev[44];
+  time_t _zac, _kon; bool _celyDen, _maKon, _zrusena; long _trvani; char _nazev[64];
   char _freq; int _interval, _count; time_t _until; uint8_t _byday;
   time_t _ex[8]; int _exN;
 
@@ -70,19 +66,18 @@ class IcalCtecka {
     }
     return zap ? -s : s;
   }
-  static void doAscii(const char* v, char* ven, size_t max) {
+  // necha UTF-8 (prevod na pismo dela az kresleni), vynecha emoji, nerozdeli znak pri zkraceni
+  static void doTextu(const char* v, char* ven, size_t max) {
     size_t j = 0;
     for (const uint8_t* p = (const uint8_t*)v; *p && j < max - 1; ) {
       if (*p == '\\' && p[1]) { char c = p[1]; ven[j++] = (c == 'n' || c == 'N') ? ' ' : c; p += 2; continue; }
       if (*p < 0x80) { ven[j++] = *p++; continue; }
-      uint32_t cp = 0; int n = 0;
-      if ((*p & 0xE0) == 0xC0) { cp = *p & 0x1F; n = 1; } else if ((*p & 0xF0) == 0xE0) { cp = *p & 0x0F; n = 2; } else if ((*p & 0xF8) == 0xF0) { cp = *p & 0x07; n = 3; }
-      p++;
-      for (int k = 0; k < n && (*p & 0xC0) == 0x80; k++) cp = (cp << 6) | (*p++ & 0x3F);
-      if (cp >= 0xC0 && cp < 0x180) ven[j++] = ASCII_LATIN[cp - 0xC0];
-      else if (cp == 0x2013 || cp == 0x2014) ven[j++] = '-';
-      else if (cp == 0x201E || cp == 0x201C || cp == 0x201D) ven[j++] = '"';
-      else if (cp < 0x2000) ven[j++] = '?';     // emoji a jine znaky vynechame
+      int n = (*p & 0xE0) == 0xC0 ? 2 : (*p & 0xF0) == 0xE0 ? 3 : (*p & 0xF8) == 0xF0 ? 4 : 1;
+      int k = 1; while (k < n && (p[k] & 0xC0) == 0x80) k++;
+      if (k < n || n == 1) { p += k; continue; }
+      if (n == 4) { p += 4; continue; }                 // emoji
+      if (j + n > max - 1) break;
+      for (int i = 0; i < n; i++) ven[j++] = *p++;
     }
     ven[j] = 0;
   }
@@ -154,7 +149,7 @@ class IcalCtecka {
     if (!strcmp(nazev, "DTSTART")) { _zac = cas(hodnota, &_celyDen); if (strstr(param, "VALUE=DATE") && !strstr(param, "DATE-TIME")) _celyDen = true; }
     else if (!strcmp(nazev, "DTEND")) { _kon = cas(hodnota, nullptr); _maKon = _kon != 0; }
     else if (!strcmp(nazev, "DURATION")) _trvani = trvani(hodnota);
-    else if (!strcmp(nazev, "SUMMARY")) doAscii(hodnota, _nazev, sizeof(_nazev));
+    else if (!strcmp(nazev, "SUMMARY")) doTextu(hodnota, _nazev, sizeof(_nazev));
     else if (!strcmp(nazev, "STATUS")) _zrusena = !strcmp(hodnota, "CANCELLED");
     else if (!strcmp(nazev, "EXDATE")) {
       const char* p = hodnota;

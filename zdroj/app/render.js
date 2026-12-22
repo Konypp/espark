@@ -1,9 +1,15 @@
 /* ===================== Vykreslovani obrazovek (stejna logika jako firmware) ===================== */
-const DNY = ['Nedele','Pondeli','Utery','Streda','Ctvrtek','Patek','Sobota'];
+const DNY = { cs: ['Neděle','Pondělí','Úterý','Středa','Čtvrtek','Pátek','Sobota'], en: ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'] };
+const MESICE = { cs: ['leden','únor','březen','duben','květen','červen','červenec','srpen','září','říjen','listopad','prosinec'], en: ['January','February','March','April','May','June','July','August','September','October','November','December'] };
+const jaz = b => b && b.lang === 'en' ? 'en' : 'cs';
+const datumText = (d, l, kratce) => l === 'en' ? (kratce ? `${MESICE.en[d.getMonth()].slice(0, 3)} ${d.getDate()}` : `${MESICE.en[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`) : (kratce ? `${d.getDate()}. ${d.getMonth() + 1}.` : `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`);
 const MOODS = [['happy','veselá'],['sleepy','ospalá'],['angry','naštvaná'],['surprised','překvapená']];
 const FONT = ['', '18px Arial, Helvetica, sans-serif', 'bold 23px Arial, Helvetica, sans-serif', 'bold 46px Arial, Helvetica, sans-serif'];
 const VYSKA = [0, 22, 30, 52];
 const SEDA = '#404040';
+// znaky, ktere umi pismo v desce (ASCII + ISO-8859-2); ostatni jako v firmwaru
+const LATIN2 = new Set(new TextDecoder('iso-8859-2').decode(Uint8Array.from({ length: 96 }, (_, i) => 0xA0 + i)));
+const naDisplej = s => Array.from(String(s ?? '')).map(c => { const k = c.codePointAt(0); return k >= 0x20 && k < 0x7f || LATIN2.has(c) ? c : k === 0x2013 || k === 0x2014 ? '-' : k === 0x201E || k === 0x201C || k === 0x201D ? '"' : k === 0x2018 || k === 0x2019 || k === 0x201A ? "'" : k === 0x2026 ? '.' : k < 0x2000 ? '?' : '' }).join('');
 const bezDiakritiky = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '?');
 
 /* barva tak, jak ji ukaze displej (RGB565) */
@@ -21,10 +27,10 @@ const rnd = (a, b) => a + Math.floor(Math.random() * (b - a));
 /* vychozi hodnoty kazdeho typu obrazovky (stejne jako ve firmware) */
 const DEF = {
   eyes: { bg: '#000000', color: '#00ffff', angry: '#ffa500', pupilColor: '#000000', w: 62, h: 86, gap: 44, y: 115, round: 1, pupil: 'round', pupilR: 16, glint: true, look: true, blink: true, sleep: true, moodEvery: 8, moods: ['happy', 'sleepy', 'angry', 'surprised'] },
-  clock: { bg: '#000000', color: '#ffffff', accent: '#00ffff', accent2: '#ffff00', ring: true, date: true, day: true, alarm: true },
-  analog: { bg: '#000000', color: '#ffffff', accent: '#00ffff', accent2: '#ff3030', ring: true, date: true, day: true },
+  clock: { bg: '#000000', color: '#ffffff', accent: '#00ffff', accent2: '#ffff00', ring: true, date: true, day: true, alarm: true, lang: 'cs' },
+  analog: { bg: '#000000', color: '#ffffff', accent: '#00ffff', accent2: '#ff3030', ring: true, date: true, day: true, lang: 'cs' },
   weather: { bg: '#000000', accent: '#00ffff', label: 'Venku' },
-  text: { bg: '#000000', blink: false, lines: [{ t: 'Ahoj!', s: 3, c: '#ffff00' }, { t: '{cas}', s: 2, c: '#ffffff' }] },
+  text: { bg: '#000000', blink: false, lang: 'cs', lines: [{ t: 'Ahoj!', s: 3, c: '#ffff00' }, { t: '{cas}', s: 2, c: '#ffffff' }] },
   anim: { bg: '#000000', frames: [] },
   cal: { bg: '#000000', color: '#ffffff', accent: '#00ffff', accent2: '#ffd000', style: 'next', label: '' },
   btc: { bg: '#000000', color: '#ffffff', accent: '#f7931a', up: '#2ee66b', down: '#ff4d4d', currency: 'usd', chart: true, label: 'Bitcoin' },
@@ -60,7 +66,7 @@ class Player {
   rrect(x, y, w, h, r, c) { const g = this.g; g.fillStyle = q(c); g.beginPath(); g.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); g.fill() }
   tri(a, b, c, d, e, f, col) { const g = this.g; g.fillStyle = q(col); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.lineTo(e, f); g.closePath(); g.fill() }
   txt(text, y, vel, c, x = 120) {
-    const g = this.g; text = bezDiakritiky(text);
+    const g = this.g; text = naDisplej(text);
     g.font = FONT[vel]; g.fillStyle = q(c); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     const m = g.measureText(text), w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
     g.fillText(text, x - w / 2 + m.actualBoundingBoxLeft, y - h / 2 + m.actualBoundingBoxAscent);
@@ -127,9 +133,9 @@ class Player {
     const d = this.now(), g = this.g;
     if (b.ring) for (let i = 0; i < 60; i++) { const u = i * Math.PI / 30 - Math.PI / 2; this.circ(Math.trunc(120 + 111 * Math.cos(u)), Math.trunc(120 + 111 * Math.sin(u)), i % 5 ? 2 : 4, i <= d.getSeconds() ? b.accent : SEDA) }
     this.txt(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 112, 3, b.color);
-    if (b.day) this.txt(DNY[d.getDay()], 62, 2, b.accent);
-    if (b.date) this.txt(`${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`, 157, 1, b.color);
-    if (b.alarm) { const a = S.alarm || {}; this.txt(a.on ? `budik ${a.h ?? 7}:${String(a.m ?? 0).padStart(2, '0')}` : 'budik vypnuty', 186, 1, a.on ? b.accent2 : SEDA) }
+    if (b.day) this.txt(DNY[jaz(b)][d.getDay()], 62, 2, b.accent);
+    if (b.date) this.txt(datumText(d, jaz(b)), 157, 1, b.color);
+    if (b.alarm) { const a = S.alarm || {}; const en = jaz(b) === 'en'; this.txt(a.on ? `${en ? 'alarm' : 'budík'} ${a.h ?? 7}:${String(a.m ?? 0).padStart(2, '0')}` : en ? 'alarm off' : 'budík vypnutý', 186, 1, a.on ? b.accent2 : SEDA) }
   }
   ruc(u, l, w, c) {
     u -= Math.PI / 2; const cx = Math.cos(u), sy = Math.sin(u), x = 120 + l * cx, y = 120 + l * sy, ox = -sy * w / 2, oy = cx * w / 2;
@@ -141,8 +147,8 @@ class Player {
       const u = i * Math.PI / 30 - Math.PI / 2, x = Math.trunc(120 + 106 * Math.cos(u)), y = Math.trunc(120 + 106 * Math.sin(u));
       if (i % 5 === 0) this.circ(x, y, 4, b.color); else if (b.ring) this.circ(x, y, 1, SEDA);
     }
-    if (b.day) this.txt(DNY[d.getDay()], 72, 1, b.accent);
-    if (b.date) this.txt(`${d.getDate()}. ${d.getMonth() + 1}.`, 172, 1, b.color);
+    if (b.day) this.txt(DNY[jaz(b)][d.getDay()], 72, 1, b.accent);
+    if (b.date) this.txt(datumText(d, jaz(b), true), 172, 1, b.color);
     const h = d.getHours(), m = d.getMinutes(), s = d.getSeconds();
     this.ruc(((h % 12) + m / 60) * Math.PI / 6, 58, 10, b.color);
     this.ruc((m + s / 60) * Math.PI / 30, 86, 6, b.color);
@@ -160,7 +166,7 @@ class Player {
   }
   /* --- kalendar (v nahledu ukazkove udalosti) --- */
   fit(text, y, w, v1, v2, c, x = 120) {
-    const g = this.g; text = bezDiakritiky(text); g.font = FONT[v1];
+    const g = this.g; text = naDisplej(text); g.font = FONT[v1];
     const mw = t => { const m = g.measureText(t); return m.actualBoundingBoxLeft + m.actualBoundingBoxRight };
     if (mw(text) <= w) return this.txt(text, y, v1, c, x);
     g.font = FONT[v2]; let t = text;
@@ -177,7 +183,7 @@ class Player {
       });
     } else {
       const e = ev[0];
-      this.txt(b.label || 'Pristi udalost', 52, 1, b.accent);
+      this.txt(b.label || 'Příští událost', 52, 1, b.accent);
       this.fit(e.nazev, 95, 196, 2, 1, b.color);
       this.txt(`dnes ${e.cas}`, 132, 1, b.color);
       this.txt(e.za, 172, 2, b.accent2);
@@ -191,7 +197,7 @@ class Player {
     g.font = FONT[3]; const m = g.measureText(t), velke = m.actualBoundingBoxLeft + m.actualBoundingBoxRight <= 200;
     this.txt(t, velke ? 100 : 98, velke ? 3 : 2, b.color);
     const smer = k.zmena >= 0 ? b.up : b.down;
-    this.txt(`${{ usd: 'USD', czk: 'Kc', eur: 'EUR' }[b.currency]}  ${k.zmena >= 0 ? '+' : ''}${k.zmena.toFixed(2)} %`, 138, 1, smer);
+    this.txt(`${{ usd: 'USD', czk: 'Kč', eur: 'EUR' }[b.currency]}  ${k.zmena >= 0 ? '+' : ''}${k.zmena.toFixed(2)} %`, 138, 1, smer);
     if (b.chart && k.graf.length > 1) {
       const lo = Math.min(...k.graf), hi = Math.max(lo + 1, ...k.graf), n = k.graf.length;
       g.strokeStyle = q(smer); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
@@ -200,22 +206,22 @@ class Player {
     }
   }
   /* --- text --- */
-  dosad(s) {
+  dosad(s, l = 'cs') {
     const d = this.now();
     return String(s).replace(/\{cas\}/g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`)
-      .replace(/\{datum\}/g, `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`)
-      .replace(/\{den\}/g, DNY[d.getDay()]).replace(/\{btc\}/g, () => { const k = btcData('usd'); return fmtCena(k.cena, 'usd') }).replace(/\{teplota\}/g, `${Math.round(this.o.temp ?? 12)} C`);
+      .replace(/\{datum\}/g, datumText(d, l)).replace(/\{mesic\}/g, MESICE[l][d.getMonth()])
+      .replace(/\{den\}/g, DNY[l][d.getDay()]).replace(/\{btc\}/g, () => { const k = btcData('usd'); return fmtCena(k.cena, 'usd') }).replace(/\{teplota\}/g, `${Math.round(this.o.temp ?? 12)} °C`);
   }
   text(b, t) {
     if (b.blink && Math.floor(t / 600) % 2) return;
     const L = (b.lines || []).slice(0, 4);
     let y = 120 - Math.trunc(L.reduce((a, r, i) => a + VYSKA[r.s || 2] + (i ? 10 : 0), 0) / 2);
-    L.forEach((r, i) => { if (i) y += 10; const v = r.s || 2; this.txt(this.dosad(r.t), y + VYSKA[v] / 2, v, r.c); y += VYSKA[v] });
+    L.forEach((r, i) => { if (i) y += 10; const v = r.s || 2; this.txt(this.dosad(r.t, jaz(b)), y + VYSKA[v] / 2, v, r.c); y += VYSKA[v] });
   }
   /* --- animace --- */
   anim(b, t) {
     const F = b.frames || [];
-    if (!F.length) { this.txt('prazdna animace', 120, 1, SEDA); return }
+    if (!F.length) { this.txt('prázdná animace', 120, 1, SEDA); return }
     if (this.o.frame != null) { const im = frameImg(F[this.o.frame()] || F[0]); if (im) this.g.drawImage(im, 0, 0, 240, 240); return }
     if (this.frame >= F.length) this.frame = 0;
     const im = frameImg(F[this.frame]); if (im) this.g.drawImage(im, 0, 0, 240, 240);
@@ -225,7 +231,7 @@ class Player {
 /* ukazkove udalosti pro nahled kalendare */
 function sampleEvents(d) {
   const m = d.getHours() * 60 + d.getMinutes(), next = Math.min(23 * 60 + 30, m + 95), h = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
-  return [{ nazev: 'Schuzka s Janou', cas: h(next - next % 15), za: 'za 1 h 35 min', dnes: true }, { nazev: 'Trenink', cas: '17:30', dnes: true }, { nazev: 'Nakup na vecer', cas: '19:00', dnes: true }];
+  return [{ nazev: 'Schůzka s Janou', cas: h(next - next % 15), za: 'za 1 h 35 min', dnes: true }, { nazev: 'Trénink', cas: '17:30', dnes: true }, { nazev: 'Nákup na večer', cas: '19:00', dnes: true }];
 }
 /* cena bitcoinu pro nahled: zkusi CoinGecko, jinak ukazkova data */
 const btcCache = {};
