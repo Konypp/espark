@@ -1,9 +1,0 @@
-{
-  "additionalFiles": "../..",
-  "compiler.optimization_flags": "-Os",
-  "customBuildProperties": "",
-  "fqbn": "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=default",
-  "hardwareFolders": "/tmp/esp/ad/packages/esp32/hardware/esp32/3.3.13,/tmp/esp/ad/packages/esp32/hardware/esp32/3.3.13",
-  "otherLibrariesFolders": "/tmp/esp/au/libraries",
-  "sketchLocation": "/home/user/espark/zdroj/firmware/OkaFirmware"
-}

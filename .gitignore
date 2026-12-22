@@ -1,3 +1,4 @@
 package/
 esptool-js-*.tgz
 node_modules/
+zdroj/firmware/*/build/
