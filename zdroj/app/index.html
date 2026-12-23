@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ESPark</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="logo/espark-180.png">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121722">
 <meta name="claude:search" content="ESPark je webová aplikace pro ESP32 s kulatým displejem: knihovna hotových programů s živým náhledem, editor obrazovek a animací bez psaní kódu a nahrávání přes USB z prohlížeče (Web Serial). Obsahuje oči s náladami, hodiny, teploměr, text a kreslené animace, sériový monitor a ruční nahrání .bin souborů.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' role='img' aria-label='ESPark'%3E%3Cdefs%3E%3CradialGradient id='d' cx='40%25' cy='35%25' r='75%25'%3E%3Cstop offset='0' stop-color='#2dd4bf'/%3E%3Cstop offset='1' stop-color='#0f766e'/%3E%3C/radialGradient%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='#fde047'/%3E%3Cstop offset='1' stop-color='#f59e0b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='31' fill='#0b1f24'/%3E%3Ccircle cx='32' cy='32' r='25.5' fill='url(#d)'/%3E%3Cpath d='M32 11.5C33.6 25.2 38.8 30.4 52.5 32 38.8 33.6 33.6 38.8 32 52.5 30.4 38.8 25.2 33.6 11.5 32 25.2 30.4 30.4 25.2 32 11.5Z' fill='url(#s)' stroke='#0b1f24' stroke-width='1.2' stroke-linejoin='round'/%3E%3Cpath d='M46 14.5C46.5 18 47.6 19.1 51 19.5 47.6 20 46.5 21.1 46 24.5 45.6 21.1 44.5 20 41 19.5 44.5 19.1 45.6 18 46 14.5Z' fill='#fef3c7'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -49,7 +53,7 @@ nav .sl{display:none}
   nav button svg{width:22px;height:22px}
   nav button[aria-selected=true]{background:var(--acc-soft);color:var(--acc);box-shadow:none}
   body{padding-bottom:72px}
-  #state{display:none}
+  #state,.chip .dot:has(~#inst:not([hidden])){display:none}
 }
 
 main{padding:28px 0 56px}
@@ -80,6 +84,7 @@ label{font-size:13px;color:var(--mute);display:grid;gap:5px;font-weight:500}
 .chk input{width:18px;height:18px;flex:none}
 .hint{font-size:13px;color:var(--mute);margin:8px 0 0}
 .warn{background:light-dark(#fff8e6,#2b2208);border:1px solid light-dark(#f3d58a,#5c4710);border-radius:var(--r);padding:12px 16px;margin-bottom:20px;font-size:14px}
+.upd{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:var(--acc-soft);border:1px solid var(--acc);border-radius:var(--r);padding:12px 16px;margin-bottom:20px;font-size:14px}
 [hidden]{display:none!important}
 .round{border-radius:50%;background:#000;display:block;box-shadow:0 0 0 5px #1c212b,0 0 0 6px #2c3340,0 12px 28px rgba(10,15,30,.28)}
 
@@ -199,9 +204,10 @@ label{font-size:13px;color:var(--mute);display:grid;gap:5px;font-weight:500}
     <button role="tab" data-v="flash" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span class="l">Nahrát .bin ručně</span><span class="sl">Soubory</span></button>
     <button role="tab" data-v="mon" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><span class="l">Sériový monitor</span><span class="sl">Monitor</span></button>
   </div></nav>
-  <div class="chip"><span class="dot" id="dot"></span><span id="state">Nepřipojeno</span><button id="hconn">Připojit</button></div>
+  <div class="chip"><span class="dot" id="dot"></span><span id="state">Nepřipojeno</span><button id="inst" class="p" hidden>Nainstalovat</button><button id="hconn">Připojit</button></div>
 </div></header>
 <main><div class="wrap">
+<div class="upd" id="upd" role="status" hidden><span id="upd-t">Je k dispozici nová verze ESParku. Rozdělaný výtvor si před aktualizací uložte.</span><div class="row"><button class="p s" id="upd-go">Aktualizovat</button><button class="s" id="upd-no">Později</button></div></div>
 <div class="warn" id="nows" hidden><strong>Tento prohlížeč neumí USB.</strong> <span id="nows-t">Otevřete ESPark v Google Chrome nebo Microsoft Edge na počítači. Knihovnu i editor si můžete prohlížet, nahrávat ale nepůjde.</span></div>
 
 <!-- ================= KNIHOVNA ================= -->

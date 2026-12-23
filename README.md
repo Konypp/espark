@@ -2,7 +2,7 @@
 
 # ESPark
 
-Webová aplikace pro ESP32 s kulatým displejem. Vyberete hotový program nebo si obrazovky složíte sami a přes USB je nahrajete do desky. Nic se neinstaluje ani nepřekládá.
+Webová aplikace pro ESP32 s kulatým displejem. Vyberete hotový program nebo si obrazovky složíte sami a přes USB je nahrajete do desky. Nic se nepřekládá a aplikaci si můžete nainstalovat do počítače i telefonu.
 
 ## Spuštění
 
@@ -13,6 +13,16 @@ Webová aplikace pro ESP32 s kulatým displejem. Vyberete hotový program nebo s
 5. Další úpravy už můžete posílat **přes Bluetooth**, i z Chrome na Androidu: v okně nahrávání zvolte *Poslat přes Bluetooth* a opište čtyřmístný kód, který ukáže displej.
 
 Název a heslo WiFi se ukládají jen ve vašem prohlížeči a do desky. V tomto repozitáři nejsou.
+
+## Instalace jako aplikace
+
+Otevřete [konypp.github.io/espark](https://konypp.github.io/espark/) a klikněte nahoře na **Nainstalovat**. Když tam tlačítko není, použijte nabídku prohlížeče:
+
+- **Android (Chrome):** ⋮ → *Přidat na plochu* → *Nainstalovat*
+- **Počítač (Chrome):** ikona instalace v adresním řádku
+- **Počítač (Edge):** … → *Aplikace* → *Nainstalovat tento web jako aplikaci*
+
+Nainstalovaná aplikace se spustí i bez internetu, má stejné výtvory a nastavení jako web ve stejném prohlížeči a novou verzi sama nabídne. Odinstalací s volbou smazat data se smažou i uložené výtvory.
 
 ## Co umí
 
@@ -44,7 +54,7 @@ Knihovna a editor fungují pro ESP32-C3 (Super Mini) s displejem GC9A01A 240×24
 
 - `zdroj/app/`: webová aplikace, v `fw/` je přeložený firmware
 - `zdroj/firmware/OkaFirmware/`: firmware pro Arduino
-- `zdroj/build/`: skript, který vše složí do `espark.html`
+- `zdroj/build/`: skript, který vše složí do `espark.html` a vedle něj vytvoří `manifest.webmanifest` a `sw.js` (instalace a běh bez internetu)
 
 Sestavení (potřebuje Node.js):
 
