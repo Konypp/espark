@@ -52,6 +52,22 @@ function fireplace(g, i, n, xmas) {
   dar(14, 30, 26, '#3c6cf0', '#ffd34d'); dar(196, 28, 34, '#d92b2b', '#ffffff'); dar(176, 20, 18, '#ffd34d', '#d92b2b');
   g.fillStyle = i % 4 < 2 ? '#ffe680' : '#ffd34d'; star(g, 120, 46, 13, 5);
 }
+/* ruka hrbetem k divakovi; up = vysunuti prostrednicku 0 az 1 (muze i prestrelit) */
+function middleFinger(g, up) {
+  const skin = '#ffc48a', line = '#5a2d12';
+  g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = line;
+  const box = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.stroke() };
+  box(88, 186, 66, 70, 6, skin);                                                               // zapesti
+  const top = 112 - 82 * up;                                                                   // prostrednicek
+  box(104, top, 32, 160 - top, 16, skin);
+  if (up > .5) { g.lineWidth = 3; box(112, top + 8, 16, 19, 7, '#ffe6d0'); g.beginPath(); g.moveTo(112, top + 46); g.quadraticCurveTo(120, top + 50, 128, top + 46); g.stroke(); g.lineWidth = 5 }
+  box(68, 122, 114, 82, 26, skin);                                                             // hrbet ruky
+  box(70, 108, 34, 48, 16, skin); box(136, 108, 32, 46, 15, skin); box(162, 118, 25, 46, 12, skin);   // sevrene prsty
+  if (up <= .5) box(103, 104, 34, 50, 16, skin);
+  g.fillStyle = skin; g.fillRect(76, 140, 103, 36); if (up > .5) g.fillRect(106.5, 116, 27, 30);                                            // prsty prechazeji do hrbetu
+  g.save(); g.translate(66, 164); g.rotate(-.5); box(-16, -30, 30, 62, 15, skin); g.restore();   // palec
+  g.fillStyle = '#2f6bff'; g.beginPath(); g.roundRect(76, 214, 90, 50, 8); g.fill(); g.stroke();   // rukav
+}
 const ANIMS = {
   heart: () => makeFrames(10, 80, (g, i) => {
     const k = [1, 1.14, 1.04, 1.1, 1, 1, 1, 1, 1, 1][i], s = 62 * k;
@@ -130,6 +146,17 @@ const ANIMS = {
     for (let k = 0; k < 6; k++) { g.fillStyle = cols[k]; g.beginPath(); g.moveTo(0, 0); for (let r = 0; r <= 130; r += 4) { const u = k / 6 * Math.PI * 2 + r / 38; g.lineTo(Math.cos(u) * r, Math.sin(u) * r) } for (let r = 130; r >= 0; r -= 4) { const u = (k + 0.5) / 6 * Math.PI * 2 + r / 38; g.lineTo(Math.cos(u) * r, Math.sin(u) * r) } g.fill() }
     g.restore(); g.fillStyle = '#fff'; g.beginPath(); g.arc(120, 120, 10, 0, 7); g.fill();
   }),
+  finger: () => makeFrames(24, 70, (g, i) => {
+    g.fillStyle = '#3b1053'; g.fillRect(0, 0, 240, 240);
+    const up = [0, 0, 0, 0, 0, 0, 0, .55, 1.08, .96, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, .7, .3, 0][i];
+    if (i >= 8 && i < 21) {                                                                     // paprsky kolem prstu
+      g.strokeStyle = i % 4 < 2 ? '#ffd34d' : '#ff5a5a'; g.lineWidth = 6; g.lineCap = 'round';
+      const r = i % 4 < 2 ? 0 : 6;
+      for (const a of [-2.95, -2.5, -2.05, -1.09, -.64, -.19]) { g.beginPath(); g.moveTo(120 + Math.cos(a) * (52 + r), 74 + Math.sin(a) * (52 + r)); g.lineTo(120 + Math.cos(a) * (74 + r), 74 + Math.sin(a) * (74 + r)); g.stroke() }
+    }
+    const dy = [0, 8, 0, 8, 0, 6, 12, 4, -4, 0][i] || 0, rot = i >= 10 && i < 21 ? Math.sin((i - 10) / 11 * Math.PI * 4) * .07 : 0;
+    g.save(); g.translate(120, 240); g.rotate(rot); g.translate(-120, -240 + dy); middleFinger(g, up); g.restore();
+  }),
   loading: () => makeFrames(12, 70, (g, i, n) => {
     for (let k = 0; k < 12; k++) { const u = k / 12 * Math.PI * 2 - Math.PI / 2, a = ((k - i + n) % n) / n; g.fillStyle = `rgba(0,229,255,${0.15 + 0.85 * (1 - a)})`; g.beginPath(); g.arc(120 + Math.cos(u) * 70, 120 + Math.sin(u) * 70, 11, 0, 7); g.fill() }
     g.fillStyle = '#e8f7ff'; g.font = 'bold 22px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Moment...', 120, 120);
@@ -160,6 +187,7 @@ const PRESETS = [
   { id: 'p-tabak', name: 'Táborák', desc: 'Plápolající oheň s poletujícími jiskrami.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.fire() }] },
   { id: 'p-akvarium', name: 'Akvárium', desc: 'Dvě rybky plavou mezi vlnícími se řasami a stoupají bublinky.', tags: ['animace'], screens: () => [{ type: 'anim', bg: '#0a4a7a', frames: ANIMS.aquarium() }] },
   { id: 'p-spirala', name: 'Duhová spirála', desc: 'Otáčející se barevná spirála, trochu hypnotická.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.spiral() }] },
+  { id: 'p-fakac', name: 'Fakáč', desc: 'Kreslená ruka zatřese pěstí a vztyčí prostředníček.', tags: ['animace'], screens: () => [{ type: 'anim', bg: '#3b1053', frames: ANIMS.finger() }] },
   { id: 'p-nacitani', name: 'Načítání', desc: 'Kroužek teček, který se točí kolem nápisu. Hodí se třeba při startu.', tags: ['animace'], screens: () => [{ type: 'anim', frames: ANIMS.loading() }] },
   { id: 'p-vse', name: 'Všechno dohromady', auto: 15, desc: 'Oči, oboje hodiny, teplota a vzkaz. Střídají se samy každých 15 s.', tags: ['oči', 'hodiny', 'teplota', 'text'], screens: () => [{ type: 'eyes' }, { type: 'clock' }, { type: 'analog' }, { type: 'weather' }, { type: 'text', lines: [{ t: 'Hezký den!', s: 2, c: '#ff8ad8' }] }] },
 ];
