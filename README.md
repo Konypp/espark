@@ -26,7 +26,7 @@ Nainstalovaná aplikace se spustí i bez internetu, má stejné výtvory a nasta
 
 ## Co umí
 
-- **Knihovna:** 26 hotových programů s živým náhledem (oči, hodiny, teploměr, kalendář, cena bitcoinu, vzkaz, animace), i v angličtině.
+- **Knihovna:** 27 hotových programů s živým náhledem (oči, hodiny, teploměr, kalendář, cena bitcoinu, vzkaz, animace), i v angličtině.
 - **Editor bez kódu:** skládání obrazovek a kreslení animací, i z obrázku nebo GIFu.
 - **Ruční nahrání:** vlastní soubory `.bin` a `.hex` na zvolené adresy.
 - **Export:** výtvor jako soubor `.espark` (sdílení, přenos mezi zařízeními, Načíst ze souboru) nebo jako hotový `.bin` pro desku na adresu 0x0.

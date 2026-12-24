@@ -1,6 +1,6 @@
 /* Service worker: drzi celou aplikaci v mezipameti, aby se spustila i bez internetu.
    Verzi doplnuje build2.mjs podle obsahu souboru, sw.js v koreni repozitare rucne neupravujte. */
-const VERSION = 'e714390117';
+const VERSION = '348c21551b';
 const CACHE = 'espark-app-' + VERSION;
 const FONTS = 'espark-fonts';
 const FILES = ['./', 'espark.html', 'manifest.webmanifest', 'logo/espark-180.png', 'logo/espark-192.png', 'logo/espark-512.png'];
